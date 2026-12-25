@@ -1,7 +1,7 @@
 import { buildUserPrompt, SYSTEM_INSTRUCTION, type StoryboardRequest } from "../storyboard/prompt";
 import type { LLMGenerateOptions, LLMProvider } from "./provider";
 
-export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 
 /** Gemini free-tier provider using the official REST generateContent endpoint. */
