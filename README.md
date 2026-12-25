@@ -2,7 +2,7 @@
 
 Pembuat video motion-graphics bernarasi dari satu kalimat atau skrip. Gratis, self-hosted, tanpa layanan berbayar. Antarmuka Bahasa Indonesia.
 
-> **Status: Milestone 6** — 7 template HTML/CSS/GSAP, 3 tema, SFX/musik lokal original, editor storyboard, antrean SQLite + worker terpisah, render MP4 9:16/16:9 (test/full) end-to-end, serta kelola render: batalkan antrean/proses, riwayat render, dan hapus proyek beserta MP4-nya.
+> **Status: Milestone 7** — 7 template HTML/CSS/GSAP untuk 9:16 dan 16:9, 3 tema, SFX/musik lokal original, editor storyboard, antrean SQLite + worker terpisah, render MP4 9:16/16:9 (test/full) end-to-end, kelola render (batalkan, riwayat, hapus proyek + MP4), dan subtitle yang menyesuaikan orientasi.
 
 ## Prasyarat
 - Google Cloud Shell (Node.js >= 22.19, `npm`, akses `sudo` untuk `apt-get`)
@@ -58,7 +58,7 @@ Kunci Gemini gratis: https://aistudio.google.com/apikey (tanpa kartu kredit). Si
 
 Alur UI: buka **Web Preview port 8080** → masukkan ide → **Buat storyboard** → sunting narasi/teks layar di editor → **Simpan storyboard** → **Render video** → pantau progres → putar/unduh MP4. Render yang masih menunggu/berjalan bisa dibatalkan lewat **Batalkan render**; **Riwayat render** menyimpan 5 render terakhir per proyek, dan **Hapus proyek** menghapus proyek beserta MP4 terkait (ditolak saat render aktif). Pastikan `npm run worker` aktif di terminal kedua.
 
-Kualitas render diatur lewat `RENDER_QUALITY` di `.env`: `test` (540x960 / 960x540, default) atau `full` (1080x1920 / 1920x1080 untuk output akhir). HyperFrames memakai tier `draft` untuk `test` dan `delivery` untuk `full`. Musik latar (`assets/music/gerakkata-ambient.mp3`) dan 5 SFX (`assets/sfx/{pop,whoosh,ding,impact,transition}.mp3`) dibuat lokal dengan FFmpeg (CC0, lihat `assets/LICENSES.md`).
+Kualitas render diatur lewat `RENDER_QUALITY` di `.env`: `test` (540x960 / 960x540, default) atau `full` (1080x1920 / 1920x1080 untuk output akhir). Semua template punya tata letak khusus lanskap 16:9 (grid desain 960x540) selain potret 9:16 (540x960), dan subtitle menyesuaikan ukuran serta margin bawah untuk masing-masing orientasi. HyperFrames memakai tier `draft` untuk `test` dan `delivery` untuk `full`. Musik latar (`assets/music/gerakkata-ambient.mp3`) dan 5 SFX (`assets/sfx/{pop,whoosh,ding,impact,transition}.mp3`) dibuat lokal dengan FFmpeg (CC0, lihat `assets/LICENSES.md`).
 
 `storage/` berisi database SQLite dan hasil render; tidak masuk git. `scripts/setup.sh` menginstal `ffmpeg`, font, dan dependensi Chromium, lalu mengunduh `chrome-headless-shell` untuk HyperFrames ke `$HOME/.cache/hyperframes`. Jalankan ulang `scripts/setup.sh` setelah sesi Cloud Shell baru karena perubahan sistem di luar `$HOME` tidak persisten.
 

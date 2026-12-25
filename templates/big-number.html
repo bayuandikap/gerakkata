@@ -28,8 +28,8 @@
         position: absolute;
         left: {{OFFSET_X}}px;
         top: {{OFFSET_Y}}px;
-        width: 540px;
-        height: 960px;
+        width: {{DESIGN_W}}px;
+        height: {{DESIGN_H}}px;
         transform: scale(var(--scale));
         transform-origin: top left;
       }
@@ -97,11 +97,20 @@
         text-transform: uppercase;
         opacity: 0.45;
       }
+
+      /* Landscape 16:9 (960x540 design grid) */
+      #design.landscape .safe { left: 64px; right: 64px; top: 44px; bottom: 96px; }
+      #design.landscape h1 { font-size: 32px; }
+      #design.landscape .number { margin: 14px 0 10px; font-size: 116px; }
+      #design.landscape .caption { font-size: 24px; }
+      #design.landscape .ring { width: 440px; height: 440px; left: 260px; top: 50px; }
+      #design.landscape .ring-inner { width: 320px; height: 320px; left: 320px; top: 110px; }
+      #design.landscape .footer-mark { left: 64px; bottom: 20px; font-size: 12px; }
     </style>
   </head>
   <body>
     <div id="stage" data-composition-id="main" data-start="0" data-duration="{{DURATION}}" data-width="{{WIDTH}}" data-height="{{HEIGHT}}" data-fps="30">
-      <div id="design">
+      <div id="design" class="{{ORIENTATION}}">
         <div class="ring" id="ring"></div>
         <div class="ring-inner" id="ring-inner"></div>
         <div class="safe">

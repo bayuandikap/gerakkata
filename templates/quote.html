@@ -28,8 +28,8 @@
         position: absolute;
         left: {{OFFSET_X}}px;
         top: {{OFFSET_Y}}px;
-        width: 540px;
-        height: 960px;
+        width: {{DESIGN_W}}px;
+        height: {{DESIGN_H}}px;
         transform: scale(var(--scale));
         transform-origin: top left;
       }
@@ -84,11 +84,19 @@
         text-transform: uppercase;
         opacity: 0.45;
       }
+
+      /* Landscape 16:9 (960x540 design grid) */
+      #design.landscape .safe { left: 80px; right: 80px; top: 44px; bottom: 96px; }
+      #design.landscape .quote-mark { left: 44px; top: 18px; font-size: 150px; }
+      #design.landscape .quote-text { font-size: 40px; line-height: 1.28; }
+      #design.landscape .accent-bar { margin: 20px 0 14px; }
+      #design.landscape .author { font-size: 20px; }
+      #design.landscape .footer-mark { left: 64px; bottom: 20px; font-size: 12px; }
     </style>
   </head>
   <body>
     <div id="stage" data-composition-id="main" data-start="0" data-duration="{{DURATION}}" data-width="{{WIDTH}}" data-height="{{HEIGHT}}" data-fps="30">
-      <div id="design">
+      <div id="design" class="{{ORIENTATION}}">
         <div class="quote-mark" id="quote-mark">“</div>
         <div class="safe">
           <blockquote class="quote-text" id="quote">{{QUOTE}}</blockquote>

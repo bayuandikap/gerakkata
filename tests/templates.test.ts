@@ -99,6 +99,29 @@ describe("approved templates", () => {
         expect(html).toContain('src="./gsap.min.js"');
         expect(html).toContain("window.__timelines.main = timeline");
         expect(html).toContain("bottom: 190px"); // TikTok/Reels safe area
+        expect(html).toContain('<div id="design" class="portrait">');
+        expect(html).toContain("width: 540px;");
+        expect(html).toContain("height: 960px;");
+      }
+    }
+  });
+
+  it("renders all 7 templates with a dedicated 960x540 landscape layout for 16:9", () => {
+    for (const scene of scenes as Scene[]) {
+      for (const { width, height, scale } of [
+        { ...getResolution("16:9", "test"), scale: 1 },
+        { ...getResolution("16:9", "full"), scale: 2 },
+      ]) {
+        const html = renderStoryboardSceneHtml(scene, { width, height, durationSec: 8.5 });
+        expect(html).not.toMatch(/\{\{[A-Z0-9_]+\}\}/);
+        expect(html).toContain(`data-width="${width}"`);
+        expect(html).toContain(`data-height="${height}"`);
+        expect(html).toContain('<div id="design" class="landscape">');
+        expect(html).toContain(`--scale: ${scale};`);
+        expect(html).toContain("width: 960px;");
+        expect(html).toContain("height: 540px;");
+        expect(html).toContain("#design.landscape .safe");
+        expect(html).not.toContain("width: 540px;\n        height: 960px;");
       }
     }
   });

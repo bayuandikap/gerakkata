@@ -28,8 +28,8 @@
         position: absolute;
         left: {{OFFSET_X}}px;
         top: {{OFFSET_Y}}px;
-        width: 540px;
-        height: 960px;
+        width: {{DESIGN_W}}px;
+        height: {{DESIGN_H}}px;
         transform: scale(var(--scale));
         transform-origin: top left;
       }
@@ -90,11 +90,22 @@
         text-transform: uppercase;
         opacity: 0.45;
       }
+
+      /* Landscape 16:9 (960x540 design grid) */
+      #design.landscape .safe { left: 64px; right: 64px; top: 44px; bottom: 96px; }
+      #design.landscape .kicker { font-size: 14px; }
+      #design.landscape h1 { margin: 8px 0 18px; font-size: 36px; }
+      #design.landscape .columns { gap: 20px; }
+      #design.landscape .column { padding: 16px 18px; min-height: 0; border-radius: 18px; }
+      #design.landscape .column-label { font-size: 20px; margin-bottom: 12px; padding-bottom: 8px; }
+      #design.landscape .points { gap: 8px; }
+      #design.landscape .point { font-size: 20px; }
+      #design.landscape .footer-mark { left: 64px; bottom: 20px; font-size: 12px; }
     </style>
   </head>
   <body>
     <div id="stage" data-composition-id="main" data-start="0" data-duration="{{DURATION}}" data-width="{{WIDTH}}" data-height="{{HEIGHT}}" data-fps="30">
-      <div id="design">
+      <div id="design" class="{{ORIENTATION}}">
         <div class="safe">
           <div class="kicker" id="kicker">Perbandingan</div>
           <h1 id="headline">{{HEADLINE}}</h1>

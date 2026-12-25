@@ -69,16 +69,19 @@ export function generateWordHighlightAss(options: AssSubtitleOptions): string {
     height,
     words,
     highlightColor = "#38BDF8",
-    maxLineChars = 42,
-    maxWordsPerLine = 7,
+    maxLineChars,
+    maxWordsPerLine,
   } = options;
+  const landscape = width > height;
 
-  const scale = width / 540;
+  // Portrait is designed at 540x960 (scale from width); landscape at 960x540
+  // (scale from height), so 540p test and 1080p full renders share proportions.
+  const scale = landscape ? height / 540 : width / 540;
   const fontSize = Math.round(30 * scale);
   const outline = Math.max(1, Math.round(2 * scale));
-  const marginV = Math.round(210 * scale);
-  const marginL = Math.round(36 * scale);
-  const marginR = Math.round(36 * scale);
+  const marginV = Math.round((landscape ? 48 : 210) * scale);
+  const marginL = Math.round((landscape ? 64 : 36) * scale);
+  const marginR = Math.round((landscape ? 64 : 36) * scale);
   const accent = hexToAssColor(highlightColor);
 
   const header = [
@@ -98,7 +101,7 @@ export function generateWordHighlightAss(options: AssSubtitleOptions): string {
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
   ];
 
-  const lines = chunkWords(words, maxLineChars, maxWordsPerLine);
+  const lines = chunkWords(words, maxLineChars ?? (landscape ? 64 : 42), maxWordsPerLine ?? (landscape ? 10 : 7));
   const events: string[] = [];
 
   for (const line of lines) {

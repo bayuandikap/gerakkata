@@ -70,13 +70,20 @@ export function renderSceneHtml(options: RenderSceneHtmlOptions): string {
     throw new Error(`Unknown template: ${templateId}`);
   }
   const theme = getTheme(options.themeId);
-  const scale = Math.min(options.width / 540, options.height / 960);
-  const offsetX = Math.round((options.width - 540 * scale) / 2);
-  const offsetY = Math.round((options.height - 960 * scale) / 2);
+  // Portrait compositions use a 540x960 design grid; landscape uses 960x540.
+  const landscape = options.width > options.height;
+  const designWidth = landscape ? 960 : 540;
+  const designHeight = landscape ? 540 : 960;
+  const scale = Math.min(options.width / designWidth, options.height / designHeight);
+  const offsetX = Math.round((options.width - designWidth * scale) / 2);
+  const offsetY = Math.round((options.height - designHeight * scale) / 2);
   const templatePath = path.join(process.cwd(), "templates", `${templateId}.html`);
   const values: Record<string, string> = {
     WIDTH: String(options.width),
     HEIGHT: String(options.height),
+    DESIGN_W: String(designWidth),
+    DESIGN_H: String(designHeight),
+    ORIENTATION: landscape ? "landscape" : "portrait",
     DURATION: options.durationSec.toFixed(3),
     SCALE: String(scale),
     OFFSET_X: String(offsetX),

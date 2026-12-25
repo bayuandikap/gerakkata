@@ -28,8 +28,8 @@
         position: absolute;
         left: {{OFFSET_X}}px;
         top: {{OFFSET_Y}}px;
-        width: 540px;
-        height: 960px;
+        width: {{DESIGN_W}}px;
+        height: {{DESIGN_H}}px;
         transform: scale(var(--scale));
         transform-origin: top left;
       }
@@ -100,11 +100,21 @@
         text-transform: uppercase;
         opacity: 0.45;
       }
+
+      /* Landscape 16:9 (960x540 design grid) */
+      #design.landscape .safe { left: 64px; right: 64px; top: 44px; bottom: 96px; }
+      #design.landscape .kicker { font-size: 14px; }
+      #design.landscape h1 { margin: 8px 0 18px; font-size: 38px; }
+      #design.landscape .items { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      #design.landscape .item { padding: 14px 16px; font-size: 22px; gap: 12px; }
+      #design.landscape .bullet { width: 30px; height: 30px; font-size: 16px; }
+      #design.landscape .glow-a { width: 360px; height: 360px; right: -80px; top: -140px; }
+      #design.landscape .footer-mark { left: 64px; bottom: 20px; font-size: 12px; }
     </style>
   </head>
   <body>
     <div id="stage" data-composition-id="main" data-start="0" data-duration="{{DURATION}}" data-width="{{WIDTH}}" data-height="{{HEIGHT}}" data-fps="30">
-      <div id="design">
+      <div id="design" class="{{ORIENTATION}}">
         <div class="glow glow-a" id="glow-a"></div>
         <div class="safe">
           <div class="kicker" id="kicker">Poin penting</div>

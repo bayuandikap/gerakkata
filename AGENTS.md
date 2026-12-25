@@ -22,6 +22,7 @@
 - M4: Next.js UI (input, storyboard editor, progress, preview) + separate Node worker
 - M5: all 7 templates, 3 themes, local music/SFX, end-to-end 60 s 9:16 output
 - M6: job lifecycle and library management (cancel queued/running renders, render history, safe project delete with MP4 cleanup)
+- M7: dedicated 16:9 landscape layouts for all 7 templates, themes, and orientation-aware subtitle scaling
 
 ## License notes
 - HyperFrames: Apache 2.0 (`hyperframes` npm package).

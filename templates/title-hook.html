@@ -34,8 +34,8 @@
         position: absolute;
         left: {{OFFSET_X}}px;
         top: {{OFFSET_Y}}px;
-        width: 540px;
-        height: 960px;
+        width: {{DESIGN_W}}px;
+        height: {{DESIGN_H}}px;
         transform: scale(var(--scale));
         transform-origin: top left;
       }
@@ -123,6 +123,16 @@
         text-transform: uppercase;
         opacity: 0.45;
       }
+
+      /* Landscape 16:9 (960x540 design grid) */
+      #design.landscape .safe { left: 64px; right: 64px; top: 44px; bottom: 96px; }
+      #design.landscape .eyebrow { font-size: 14px; padding: 8px 14px; }
+      #design.landscape .accent-bar { margin: 22px 0 18px; }
+      #design.landscape h1 { font-size: 58px; line-height: 1.1; }
+      #design.landscape .subheadline { margin-top: 16px; font-size: 24px; }
+      #design.landscape .glow-a { width: 520px; height: 520px; right: -100px; top: -120px; }
+      #design.landscape .glow-b { width: 360px; height: 360px; left: -120px; bottom: 20px; }
+      #design.landscape .footer-mark { left: 64px; bottom: 20px; font-size: 12px; }
     </style>
   </head>
   <body>
@@ -135,7 +145,7 @@
       data-height="{{HEIGHT}}"
       data-fps="30"
     >
-      <div id="design">
+      <div id="design" class="{{ORIENTATION}}">
         <div class="glow glow-a" id="glow-a"></div>
         <div class="glow glow-b" id="glow-b"></div>
         <div class="safe">
