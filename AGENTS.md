@@ -1,0 +1,40 @@
+# AGENTS.md — GerakKata
+
+## Project rules
+- Single user, no auth, no payments in v1.
+- Zero cost only: no paid APIs, no credit cards, no local LLM models on Cloud Shell.
+- UI text and copy: **Bahasa Indonesia**. Code, identifiers, and comments: **English**.
+- Development environment: Google Cloud Shell (2 vCPU, ~8 GB RAM, 5 GB persistent `$HOME`). No GPU.
+- Always check `nproc`, `free -h`, `df -h` (via `bash scripts/check-env.sh`) before changing render settings.
+- Render with **1 worker**; test at **540x960** (9:16) or **960x540** (16:9); use full resolution only for final output.
+- HyperFrames refuses to render with < 1 GB free at its working directory. Author compositions and write temp renders under `/tmp/gerakkata` (overlay), then copy only the final MP4 into `$HOME/storage/renders`.
+- Prisma + SQLite is the single source of truth; queue lives in SQLite, no Redis.
+- LLM only selects approved templates and validated parameters; it **never** writes raw HTML or JS.
+- Bundle GSAP locally for renders (`templates/` compositions reference local `gsap.min.js`, no CDN dependency).
+- Pin every library version in `package.json`; read current docs before using any new API.
+- Never commit `.env`, secrets, `node_modules/`, generated Prisma client, models, or rendered videos.
+- Commit and push after every milestone.
+
+## Milestones
+- M1: hardcoded `title-hook` template -> MP4 via HyperFrames (proves toolchain)
+- M2: TTS + audio sync + word-highlight subtitles
+- M3: LLM storyboard generation + Zod validation + retry
+- M4: Next.js UI (input, storyboard editor, progress, preview) + separate Node worker
+- M5: all 7 templates, 3 themes, local music/SFX, end-to-end 60 s 9:16 output
+
+## License notes
+- HyperFrames: Apache 2.0 (`hyperframes` npm package).
+- GSAP 3.15.1: Standard "No Charge" GSAP License (Webflow, effective 2025-04-30; last modified 2025-05-30). Free for commercial use, all plugins included. Restriction: no use inside no-code visual animation builders competing with Webflow, no removal of proprietary notices, no reverse engineering to build competing products. This app renders preset HTML templates and does not expose a visual animation builder. Official terms: https://gsap.com/community/standard-license
+- Asset sources and licenses are recorded in `assets/LICENSES.md`.
+
+## Commands
+```bash
+bash scripts/check-env.sh
+bash scripts/setup.sh
+npm ci
+npx prisma migrate deploy   # or npx prisma migrate dev in development
+npm run render:m1
+npm run dev                 # Web Preview on port 8080
+npm run worker              # separate terminal, processes 1 job at a time
+npm test
+```

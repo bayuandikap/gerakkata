@@ -1,0 +1,67 @@
+// Prisma 7 schema for GerakKata (SQLite).
+// Connection URL is defined in prisma.config.ts.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Project {
+  id          String      @id @default(cuid())
+  title       String
+  inputText   String
+  language    String      @default("id")
+  durationSec Int
+  aspectRatio String
+  style       String
+  voice       String
+  status      String      @default("draft")
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  scenes     Scene[]
+  renderJobs RenderJob[]
+}
+
+model Scene {
+  id           String   @id @default(cuid())
+  projectId    String
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  order        Int
+  narration    String
+  onScreenText Json
+  templateId   String
+  visualParams Json
+  sfxCue       String   @default("none")
+  durationMs   Int?
+  audioPath    String?
+  wordTimings  Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([projectId, order])
+  @@index([projectId])
+}
+
+model RenderJob {
+  id         String    @id @default(cuid())
+  projectId  String
+  project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  status     String    @default("queued")
+  stage      String    @default("queued")
+  progress   Int       @default(0)
+  error      String?
+  outputPath String?
+  logs       Json?
+  startedAt  DateTime?
+  finishedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([projectId])
+}

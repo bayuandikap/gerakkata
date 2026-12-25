@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Secrets and local env
+.env
+.env.local
+.env.*.local
+
+# Runtime state
+storage/
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+prisma/*.db
+
+# Generated Prisma client
+generated/
+
+# HyperFrames / browser caches
+.hyperframes/
+gpu-choice.json
+.cache/
+
+# Build outputs
+.next/
+out/
+dist/
+*.tsbuildinfo
+
+# OS / editor
+.DS_Store
+*.swp
