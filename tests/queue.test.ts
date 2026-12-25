@@ -6,11 +6,13 @@ import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PrismaClient } from "../generated/prisma/client";
 import {
+  cancelJob,
   claimNextJob,
   completeJob,
   enqueueRenderJob,
   failJob,
   failStaleRunningJobs,
+  JobCanceledError,
   resetStaleJobs,
   updateJobProgress,
 } from "../src/lib/jobs/queue";
@@ -54,6 +56,7 @@ describe("SQLite render job queue", () => {
   it("enqueues jobs FIFO and atomically claims them one at a time", async () => {
     const project = await createProject();
     const first = await enqueueRenderJob(project.id, db);
+    expect((await db.project.findUniqueOrThrow({ where: { id: project.id } })).status).toBe("rendering");
     await enqueueRenderJob(project.id, db);
 
     const claimed = await claimNextJob(db);
@@ -90,10 +93,12 @@ describe("SQLite render job queue", () => {
     const project = await createProject();
     const job = await enqueueRenderJob(project.id, db);
     await claimNextJob(db);
-    await resetStaleJobs(db);
+    const reset = await resetStaleJobs(db);
+    expect(reset.count).toBe(1);
     const stale = await db.renderJob.findUniqueOrThrow({ where: { id: job.id } });
     expect(stale.status).toBe("failed");
     expect(stale.error).toContain("Worker restarted");
+    expect((await db.project.findUniqueOrThrow({ where: { id: project.id } })).status).toBe("failed");
 
     const second = await enqueueRenderJob(project.id, db);
     await failJob(second.id, "TTS gagal", db);
@@ -115,5 +120,47 @@ describe("SQLite render job queue", () => {
     const failed = await db.renderJob.findUniqueOrThrow({ where: { id: job.id } });
     expect(failed.status).toBe("failed");
     expect(failed.error).toContain("berhenti tanpa progres");
+  });
+
+  it("cancels a queued job immediately and removes it from the queue", async () => {
+    const project = await createProject();
+    const job = await enqueueRenderJob(project.id, db);
+    const result = await cancelJob(job.id, db);
+    expect(result?.canceled).toBe(true);
+    expect(result?.job.status).toBe("canceled");
+    expect(result?.job.stage).toBe("canceled");
+    expect(result?.job.finishedAt).toBeInstanceOf(Date);
+    expect(await claimNextJob(db)).toBeNull();
+    expect((await db.project.findUniqueOrThrow({ where: { id: project.id } })).status).toBe("draft");
+  });
+
+  it("cancels a running job and blocks further progress, completion, or failure", async () => {
+    const project = await createProject();
+    const job = await enqueueRenderJob(project.id, db);
+    await claimNextJob(db);
+    const result = await cancelJob(job.id, db);
+    expect(result?.canceled).toBe(true);
+    expect(result?.job.status).toBe("canceled");
+
+    const progress = await updateJobProgress(job.id, "compose", 80, db);
+    expect(progress.count).toBe(0);
+    await expect(completeJob(job.id, "late.mp4", db)).rejects.toBeInstanceOf(JobCanceledError);
+    const afterFail = await failJob(job.id, "should not overwrite", db);
+    expect(afterFail.status).toBe("canceled");
+    const stored = await db.renderJob.findUniqueOrThrow({ where: { id: job.id } });
+    expect(stored.status).toBe("canceled");
+    expect(stored.outputPath).toBeNull();
+    expect(stored.error).toBe("Dibatalkan oleh pengguna.");
+    expect((await db.project.findUniqueOrThrow({ where: { id: project.id } })).status).toBe("draft");
+  });
+
+  it("refuses to cancel a finished job", async () => {
+    const project = await createProject();
+    const job = await enqueueRenderJob(project.id, db);
+    await claimNextJob(db);
+    await completeJob(job.id, "done.mp4", db);
+    const result = await cancelJob(job.id, db);
+    expect(result?.canceled).toBe(false);
+    expect(result?.job.status).toBe("done");
   });
 });

@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { claimNextJob, failStaleRunningJobs, resetStaleJobs } from "../lib/jobs/queue";
+import { claimNextJob, failStaleRunningJobs, JobCanceledError, resetStaleJobs } from "../lib/jobs/queue";
 import { processRenderJob } from "../lib/render/pipeline";
 
 const pollMs = Math.max(500, Number(process.env.WORKER_POLL_MS ?? 1500));
@@ -39,7 +39,11 @@ async function main(): Promise<void> {
         const filename = await processRenderJob(job.id);
         console.log(`[worker] Job ${job.id} done: ${filename}`);
       } catch (error) {
-        console.error(`[worker] Job ${job.id} failed:`, error instanceof Error ? error.message : error);
+        if (error instanceof JobCanceledError) {
+          console.log(`[worker] Job ${job.id} canceled by user.`);
+        } else {
+          console.error(`[worker] Job ${job.id} failed:`, error instanceof Error ? error.message : error);
+        }
       }
     } catch (error) {
       console.error("[worker] Queue error:", error instanceof Error ? error.message : error);

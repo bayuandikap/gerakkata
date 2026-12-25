@@ -44,6 +44,13 @@ const STAGE_LABELS: Record<string, string> = {
   finalize: "Menyelesaikan MP4...",
   done: "Video siap",
   failed: "Render gagal",
+  canceled: "Render dibatalkan",
+};
+const PROJECT_STATUS_LABELS: Record<string, string> = {
+  draft: "Draf",
+  rendering: "Diproses",
+  done: "Selesai",
+  failed: "Gagal",
 };
 
 interface FormState {
@@ -81,6 +88,24 @@ function toEditableScenes(project: ProjectDto): EditableScene[] {
   }));
 }
 
+function withJob(project: ProjectDto, job: JobDto): ProjectDto {
+  const exists = project.recentJobs.some((item) => item.id === job.id);
+  const recentJobs = exists
+    ? project.recentJobs.map((item) => (item.id === job.id ? job : item))
+    : [job, ...project.recentJobs].slice(0, 5);
+  return { ...project, latestJob: recentJobs[0] ?? job, recentJobs };
+}
+
+function formatJobTime(iso: string | null): string {
+  if (!iso) return "-";
+  return new Date(iso).toLocaleString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 function newScene(): EditableScene {
   return {
     key: `new-${Date.now()}`,
@@ -108,7 +133,7 @@ export default function GerakKataApp() {
     style: "clean",
     voice: "id-ID-GadisNeural",
   });
-  const [busy, setBusy] = useState<"create" | "save" | "render" | null>(null);
+  const [busy, setBusy] = useState<"create" | "save" | "render" | "cancel" | "delete" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [health, setHealth] = useState<{ queued: number; running: number } | null>(null);
@@ -133,23 +158,43 @@ export default function GerakKataApp() {
     refreshProjects().then((list) => {
       if (list.length > 0) selectProject(list[0]);
     }).catch((err: Error) => setError(err.message));
-    fetch("/api/health")
-      .then((r) => r.json())
-      .then((d) => setHealth({ queued: d.queued, running: d.running }))
-      .catch(() => undefined);
   }, [refreshProjects, selectProject]);
+
+  // Keep the queue badge fresh while jobs are created or processed elsewhere.
+  useEffect(() => {
+    let alive = true;
+    async function loadHealth() {
+      try {
+        const response = await fetch("/api/health", { cache: "no-store" });
+        const data = await response.json();
+        if (alive) setHealth({ queued: data.queued, running: data.running });
+      } catch {
+        // Badge is best-effort; keep the last known value.
+      }
+    }
+    loadHealth();
+    const timer = window.setInterval(loadHealth, 5000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   // Poll the active job while queued or running.
   const activeJob: JobDto | null = active?.latestJob ?? null;
+  const activeJobId = activeJob?.id;
+  const activeJobStatus = activeJob?.status;
   useEffect(() => {
-    if (!activeJob || (activeJob.status !== "queued" && activeJob.status !== "running")) return;
+    if (!activeJobId || (activeJobStatus !== "queued" && activeJobStatus !== "running")) return;
     const timer = window.setInterval(async () => {
       try {
-        const data = await apiFetch<{ job: JobDto }>(`/api/jobs/${activeJob.id}`);
-        setActive((prev) => (prev ? { ...prev, latestJob: data.job } : prev));
-        if (data.job.status === "done" || data.job.status === "failed") {
+        const data = await apiFetch<{ job: JobDto }>(`/api/jobs/${activeJobId}`);
+        setActive((prev) => (prev ? withJob(prev, data.job) : prev));
+        if (["done", "failed", "canceled"].includes(data.job.status)) {
           window.clearInterval(timer);
-          setNotice(data.job.status === "done" ? "Video selesai dibuat. Selamat menonton!" : null);
+          if (data.job.status === "done") setNotice("Video selesai dibuat. Selamat menonton!");
+          if (data.job.status === "failed") setNotice(null);
+          if (data.job.status === "canceled") setNotice("Render dibatalkan.");
           refreshProjects().catch(() => undefined);
         }
       } catch (err) {
@@ -157,7 +202,7 @@ export default function GerakKataApp() {
       }
     }, 1500);
     return () => window.clearInterval(timer);
-  }, [activeJob, refreshProjects]);
+  }, [activeJobId, activeJobStatus, refreshProjects]);
 
   async function handleCreate(event: React.FormEvent) {
     event.preventDefault();
@@ -238,9 +283,51 @@ export default function GerakKataApp() {
       const data = await apiFetch<{ job: JobDto }>(`/api/projects/${active.id}/render`, {
         method: "POST",
       });
-      setActive((prev) => (prev ? { ...prev, latestJob: data.job } : prev));
+      setActive((prev) => (prev ? withJob(prev, data.job) : prev));
       setNotice("Render masuk antrean. Pastikan worker berjalan (npm run worker).");
       refreshProjects().catch(() => undefined);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleCancel(jobId: string) {
+    setBusy("cancel");
+    setError(null);
+    setNotice(null);
+    try {
+      const data = await apiFetch<{ job: JobDto }>(`/api/jobs/${jobId}/cancel`, { method: "POST" });
+      setActive((prev) => (prev ? withJob(prev, data.job) : prev));
+      setNotice("Render dibatalkan. Kamu bisa menyunting dan merender ulang.");
+      refreshProjects().catch(() => undefined);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleDeleteProject() {
+    if (!active) return;
+    if (!window.confirm(`Hapus proyek "${active.title}" beserta hasil rendernya? Tindakan ini tidak bisa dibatalkan.`)) {
+      return;
+    }
+    setBusy("delete");
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch<{ ok: boolean }>(`/api/projects/${active.id}`, { method: "DELETE" });
+      const remaining = (await refreshProjects()).filter((project) => project.id !== active.id);
+      if (remaining.length > 0) {
+        selectProject(remaining[0]);
+      } else {
+        setActive(null);
+        setEditable([]);
+        setTitle("");
+      }
+      setNotice("Proyek dan berkas render terkait sudah dihapus.");
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -390,7 +477,7 @@ export default function GerakKataApp() {
                     >
                       <div className="truncate font-medium">{project.title}</div>
                       <div className="mt-0.5 text-xs text-slate-400">
-                        {project.scenes.length} scene · {project.durationSec}s · {project.status}
+                        {project.scenes.length} scene · {project.durationSec}s · {PROJECT_STATUS_LABELS[project.status] ?? project.status}
                       </div>
                     </button>
                   </li>
@@ -415,7 +502,15 @@ export default function GerakKataApp() {
                       {active.scenes.length} scene · {active.aspectRatio} · tema {active.style} · {active.voice}
                     </p>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={handleDeleteProject}
+                      disabled={isBusy || renderActive}
+                      className="rounded-lg border border-rose-500/40 px-3 py-2 text-xs font-semibold text-rose-300 hover:border-rose-400 disabled:opacity-50"
+                    >
+                      {busy === "delete" ? "Menghapus..." : "Hapus proyek"}
+                    </button>
                     <button
                       type="button"
                       onClick={() => setEditable((prev) => [...prev, newScene()])}
@@ -546,13 +641,31 @@ export default function GerakKataApp() {
 
                 {activeJob && (
                   <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-                    <div className="flex items-center justify-between text-sm">
+                    <div className="flex items-center justify-between gap-3 text-sm">
                       <span className="font-semibold">{STAGE_LABELS[activeJob.stage] ?? activeJob.stage}</span>
-                      <span className="text-sky-300">{activeJob.progress}%</span>
+                      <div className="flex items-center gap-3">
+                        {renderActive && (
+                          <button
+                            type="button"
+                            onClick={() => handleCancel(activeJob.id)}
+                            disabled={isBusy}
+                            className="rounded-lg border border-amber-400/40 px-3 py-1 text-xs font-semibold text-amber-200 hover:bg-amber-400/10 disabled:opacity-50"
+                          >
+                            {busy === "cancel" ? "Membatalkan..." : "Batalkan render"}
+                          </button>
+                        )}
+                        <span className="text-sky-300">{activeJob.progress}%</span>
+                      </div>
                     </div>
                     <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-800">
                       <div
-                        className={`h-full transition-all ${activeJob.status === "failed" ? "bg-rose-500" : "bg-sky-400"}`}
+                        className={`h-full transition-all ${
+                          activeJob.status === "failed"
+                            ? "bg-rose-500"
+                            : activeJob.status === "canceled"
+                              ? "bg-amber-400"
+                              : "bg-sky-400"
+                        }`}
                         style={{ width: `${activeJob.progress}%` }}
                       />
                     </div>
@@ -586,6 +699,36 @@ export default function GerakKataApp() {
                         </a>
                       </div>
                     )}
+                  </div>
+                )}
+
+                {active.recentJobs.length > 0 && (
+                  <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                    <h3 className="text-xs font-bold tracking-wide text-slate-300 uppercase">Riwayat render</h3>
+                    <ul className="mt-3 space-y-2">
+                      {active.recentJobs.map((job) => (
+                        <li
+                          key={job.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-xs"
+                        >
+                          <span className="text-slate-300">
+                            {formatJobTime(job.createdAt)} · {STAGE_LABELS[job.stage] ?? job.stage}
+                            {job.status === "failed" || job.status === "canceled" ? ` · ${job.error ?? ""}` : ""}
+                          </span>
+                          {job.status === "done" && job.videoUrl ? (
+                            <a
+                              href={job.videoUrl}
+                              download={`gerakkata-${active.id}-${job.id}.mp4`}
+                              className="font-bold text-sky-300 hover:underline"
+                            >
+                              Unduh MP4
+                            </a>
+                          ) : (
+                            <span className="text-slate-500">{job.status === "failed" ? "Gagal" : job.status === "canceled" ? "Dibatalkan" : `${job.progress}%`}</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
               </section>

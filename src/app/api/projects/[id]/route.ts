@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { apiError } from "../../../../lib/api/errors";
 import { PROJECT_INCLUDE, serializeProject } from "../../../../lib/api/serialize";
 import { prisma } from "../../../../lib/db";
+import { removeRenderFiles } from "../../../../lib/render/files";
 import { UpdateProjectSchema, updateProjectStoryboard } from "../../../../lib/storyboard/project";
 
 export const runtime = "nodejs";
@@ -36,14 +37,24 @@ export async function PUT(request: Request, context: Context) {
 export async function DELETE(_request: Request, context: Context) {
   try {
     const { id } = await context.params;
+    const project = await prisma.project.findUnique({
+      where: { id },
+      include: { renderJobs: { select: { outputPath: true } } },
+    });
+    if (!project) return NextResponse.json({ error: "Proyek tidak ditemukan." }, { status: 404 });
     const active = await prisma.renderJob.findFirst({
       where: { projectId: id, status: { in: ["queued", "running"] } },
+      select: { id: true },
     });
     if (active) {
-      return NextResponse.json({ error: "Proyek sedang dirender; tidak bisa dihapus sekarang." }, { status: 409 });
+      return NextResponse.json(
+        { error: "Proyek sedang dirender; batalkan render atau tunggu selesai sebelum menghapus." },
+        { status: 409 },
+      );
     }
     await prisma.project.delete({ where: { id } });
-    return NextResponse.json({ ok: true });
+    const removedFiles = removeRenderFiles(project.renderJobs.map((job) => job.outputPath));
+    return NextResponse.json({ ok: true, removedFiles });
   } catch (error) {
     return apiError(error, 400);
   }

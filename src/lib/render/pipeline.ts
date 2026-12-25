@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { PrismaClient } from "../../../generated/prisma/client";
 import { prisma as defaultPrisma } from "../db";
-import { completeJob, failJob, updateJobProgress } from "../jobs/queue";
+import { assertJobRunning, completeJob, failJob, JobCanceledError, updateJobProgress } from "../jobs/queue";
 import { burnSubtitles, concatVideos, createGapVideo, mixAudio, type SfxTrack } from "../media/ffmpeg";
 import { getResolution } from "../media/resolution";
 import { generateWordHighlightAss } from "../media/subtitles";
@@ -41,9 +41,12 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
   if (!project) throw new Error(`Project not found: ${job.projectId}`);
 
   const logs: string[] = [];
+  let workDir: string | null = null;
+  let copiedFinalPath: string | null = null;
   const log = async (stage: "tts" | "render_scenes" | "compose" | "finalize", progress: number, message: string) => {
     logs.push(message);
-    await updateJobProgress(jobId, stage, progress, db, { lines: logs.slice(-20) });
+    const updated = await updateJobProgress(jobId, stage, progress, db, { lines: logs.slice(-20) });
+    if (updated.count === 0) throw new JobCanceledError();
     console.log(`[worker] ${jobId} ${progress}% ${message}`);
   };
 
@@ -51,7 +54,7 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
     const storyboard = storyboardFromDb(project, project.scenes);
     const { width, height } = getResolution(project.aspectRatio);
     const theme = getTheme(project.style);
-    const workDir = path.join(TEMP_ROOT, "jobs", jobId);
+    workDir = path.join(TEMP_ROOT, "jobs", jobId);
     fs.rmSync(workDir, { recursive: true, force: true });
     fs.mkdirSync(workDir, { recursive: true });
 
@@ -76,6 +79,7 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
           setTimeout(() => reject(new Error(`TTS timeout untuk scene ${i + 1}`)), 90_000),
         ),
       ]);
+      await assertJobRunning(jobId, db);
       const audioPath = path.join(workDir, `voice-${i}.mp3`);
       fs.writeFileSync(audioPath, result.audio);
       const dbScene = project.scenes.find((item) => item.order === i);
@@ -123,6 +127,7 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
     await log("render_scenes", 40, "Menggambar animasi tiap scene dengan HyperFrames (1 worker)...");
     const segments: string[] = [];
     for (let i = 0; i < storyboard.scenes.length; i++) {
+      await assertJobRunning(jobId, db);
       const timing = timeline.scenes[i];
       const segmentPath = path.join(workDir, `scene-${i}.mp4`);
       renderComposition({
@@ -176,11 +181,13 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
       outputPath: tempFinal,
     });
 
+    await assertJobRunning(jobId, db);
     const filename = `${jobId}.mp4`;
     const rendersDir = path.join(ROOT, "storage", "renders");
     fs.mkdirSync(rendersDir, { recursive: true });
     const finalPath = path.join(rendersDir, filename);
     fs.copyFileSync(tempFinal, finalPath);
+    copiedFinalPath = finalPath;
 
     const probe = execFileSync(
       "ffprobe",
@@ -191,9 +198,19 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
     await completeJob(jobId, filename, db);
     return filename;
   } catch (error) {
+    const current = await db.renderJob.findUnique({ where: { id: jobId }, select: { status: true } });
+    if (error instanceof JobCanceledError || current?.status === "canceled") {
+      // A canceled job must not leave a final MP4 behind or be marked failed.
+      if (copiedFinalPath && current?.status !== "done") {
+        fs.rmSync(copiedFinalPath, { force: true });
+      }
+      throw error instanceof JobCanceledError ? error : new JobCanceledError();
+    }
     const message = error instanceof Error ? error.message : String(error);
     logs.push(`Gagal: ${message}`);
     await failJob(jobId, message, db);
     throw error;
+  } finally {
+    if (workDir) fs.rmSync(workDir, { recursive: true, force: true });
   }
 }

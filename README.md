@@ -2,7 +2,7 @@
 
 Pembuat video motion-graphics bernarasi dari satu kalimat atau skrip. Gratis, self-hosted, tanpa layanan berbayar. Antarmuka Bahasa Indonesia.
 
-> **Status: Milestone 5** — 7 template HTML/CSS/GSAP, 3 tema, SFX/musik lokal original, editor storyboard, antrean SQLite + worker terpisah, dan render MP4 9:16/16:9 (test/full) end-to-end.
+> **Status: Milestone 6** — 7 template HTML/CSS/GSAP, 3 tema, SFX/musik lokal original, editor storyboard, antrean SQLite + worker terpisah, render MP4 9:16/16:9 (test/full) end-to-end, serta kelola render: batalkan antrean/proses, riwayat render, dan hapus proyek beserta MP4-nya.
 
 ## Prasyarat
 - Google Cloud Shell (Node.js >= 22.19, `npm`, akses `sudo` untuk `apt-get`)
@@ -56,7 +56,7 @@ npm run render:m5 -- --file storage/storyboards/<file>.json --quality full
 
 Kunci Gemini gratis: https://aistudio.google.com/apikey (tanpa kartu kredit). Simpan di `.env` sebagai `GEMINI_API_KEY`; jangan pernah commit `.env`. Model default: `gemini-3.5-flash-lite` (free tier; `gemini-2.5-flash` sudah tidak tersedia untuk pengguna baru).
 
-Alur UI: buka **Web Preview port 8080** → masukkan ide → **Buat storyboard** → sunting narasi/teks layar di editor → **Simpan storyboard** → **Render video** → pantau progres → putar/unduh MP4. Pastikan `npm run worker` aktif di terminal kedua.
+Alur UI: buka **Web Preview port 8080** → masukkan ide → **Buat storyboard** → sunting narasi/teks layar di editor → **Simpan storyboard** → **Render video** → pantau progres → putar/unduh MP4. Render yang masih menunggu/berjalan bisa dibatalkan lewat **Batalkan render**; **Riwayat render** menyimpan 5 render terakhir per proyek, dan **Hapus proyek** menghapus proyek beserta MP4 terkait (ditolak saat render aktif). Pastikan `npm run worker` aktif di terminal kedua.
 
 Kualitas render diatur lewat `RENDER_QUALITY` di `.env`: `test` (540x960 / 960x540, default) atau `full` (1080x1920 / 1920x1080 untuk output akhir). HyperFrames memakai tier `draft` untuk `test` dan `delivery` untuk `full`. Musik latar (`assets/music/gerakkata-ambient.mp3`) dan 5 SFX (`assets/sfx/{pop,whoosh,ding,impact,transition}.mp3`) dibuat lokal dengan FFmpeg (CC0, lihat `assets/LICENSES.md`).
 

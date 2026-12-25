@@ -1,3 +1,34 @@
+import type { JobDto } from "./types";
+
+interface JobRecord {
+  id: string;
+  status: string;
+  stage: string;
+  progress: number;
+  error: string | null;
+  outputPath: string | null;
+  logs: unknown;
+  createdAt: Date;
+  startedAt: Date | null;
+  finishedAt: Date | null;
+}
+
+function serializeJob(job: JobRecord): JobDto {
+  return {
+    id: job.id,
+    status: job.status,
+    stage: job.stage,
+    progress: job.progress,
+    error: job.error,
+    outputPath: job.outputPath,
+    logs: job.logs,
+    createdAt: job.createdAt.toISOString(),
+    startedAt: job.startedAt?.toISOString() ?? null,
+    finishedAt: job.finishedAt?.toISOString() ?? null,
+    videoUrl: job.status === "done" && job.outputPath ? `/api/jobs/${job.id}/video` : null,
+  };
+}
+
 /** Shape shared by project API routes and the client editor. */
 export function serializeProject(project: {
   id: string;
@@ -22,19 +53,10 @@ export function serializeProject(project: {
     durationMs: number | null;
     wordTimings: unknown;
   }>;
-  renderJobs: Array<{
-    id: string;
-    status: string;
-    stage: string;
-    progress: number;
-    error: string | null;
-    outputPath: string | null;
-    logs: unknown;
-    createdAt: Date;
-    finishedAt: Date | null;
-  }>;
+  renderJobs: JobRecord[];
 }) {
-  const latestJob = project.renderJobs[0] ?? null;
+  const recentJobs = project.renderJobs.map(serializeJob);
+  const latestJob = recentJobs[0] ?? null;
   return {
     id: project.id,
     title: project.title,
@@ -60,24 +82,12 @@ export function serializeProject(project: {
         durationMs: scene.durationMs,
         wordTimings: scene.wordTimings,
       })),
-    latestJob: latestJob
-      ? {
-          id: latestJob.id,
-          status: latestJob.status,
-          stage: latestJob.stage,
-          progress: latestJob.progress,
-          error: latestJob.error,
-          outputPath: latestJob.outputPath,
-          logs: latestJob.logs,
-          createdAt: latestJob.createdAt.toISOString(),
-          finishedAt: latestJob.finishedAt?.toISOString() ?? null,
-          videoUrl: latestJob.status === "done" && latestJob.outputPath ? `/api/jobs/${latestJob.id}/video` : null,
-        }
-      : null,
+    latestJob,
+    recentJobs,
   };
 }
 
 export const PROJECT_INCLUDE = {
   scenes: { orderBy: { order: "asc" as const } },
-  renderJobs: { orderBy: { createdAt: "desc" as const }, take: 1 },
+  renderJobs: { orderBy: { createdAt: "desc" as const }, take: 5 },
 };

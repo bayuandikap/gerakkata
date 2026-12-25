@@ -19,6 +19,7 @@ export interface JobDto {
   outputPath: string | null;
   logs: unknown;
   createdAt: string;
+  startedAt: string | null;
   finishedAt: string | null;
   videoUrl: string | null;
 }
@@ -37,6 +38,7 @@ export interface ProjectDto {
   updatedAt: string;
   scenes: SceneDto[];
   latestJob: JobDto | null;
+  recentJobs: JobDto[];
 }
 
 export interface EditableScene {
