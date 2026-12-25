@@ -14,6 +14,7 @@
     "worker": "tsx src/worker/index.ts",
     "render:m1": "tsx scripts/render-m1.ts",
     "render:m2": "tsx scripts/render-m2.ts",
+    "storyboard:generate": "tsx scripts/storyboard-generate.ts",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",

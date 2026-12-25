@@ -2,7 +2,7 @@
 
 Pembuat video motion-graphics bernarasi dari satu kalimat atau skrip. Gratis, self-hosted, tanpa layanan berbayar. Antarmuka Bahasa Indonesia.
 
-> **Status: Milestone 2** — TTS per scene, timing mengikuti audio nyata, musik bed dengan ducking, dan subtitle word-highlight.
+> **Status: Milestone 3** — storyboard LLM (Gemini free tier) + validasi Zod + retry, selain pipeline TTS/audio/subtitle dari M2.
 
 ## Prasyarat
 - Google Cloud Shell (Node.js >= 22.19, `npm`, akses `sudo` untuk `apt-get`)
@@ -33,11 +33,18 @@ cp .env.example .env
 npm run render:m1
 ffprobe -hide_banner storage/renders/m1-test.mp4
 
-# 7. Uji M2: TTS (edge-tts, butuh internet) + musik + subtitle word-highlight
+# 7. Uji M2: TTS (node-edge-tts, butuh internet) + musik + subtitle word-highlight
 npm test
 npm run render:m2
 ffprobe -hide_banner storage/renders/m2-test.mp4
+
+# 8. Uji M3: storyboard generator (butuh GEMINI_API_KEY gratis di .env)
+npm run storyboard:generate -- "Tips hemat listrik di rumah"
+# Tanpa API key, uji alur validasi + retry dengan provider demo:
+npm run storyboard:generate -- "Tips hemat listrik di rumah" --demo
 ```
+
+Kunci Gemini gratis: https://aistudio.google.com/apikey (tanpa kartu kredit). Simpan di `.env` sebagai `GEMINI_API_KEY`; jangan pernah commit `.env`.
 
 `storage/` berisi database SQLite dan hasil render; tidak masuk git. `scripts/setup.sh` menginstal `ffmpeg`, font, dan dependensi Chromium, lalu mengunduh `chrome-headless-shell` untuk HyperFrames ke `$HOME/.cache/hyperframes`. Jalankan ulang `scripts/setup.sh` setelah sesi Cloud Shell baru karena perubahan sistem di luar `$HOME` tidak persisten.
 
