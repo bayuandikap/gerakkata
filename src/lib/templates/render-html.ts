@@ -1,0 +1,124 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { getTheme } from "./themes";
+
+export interface RenderSceneHtmlOptions {
+  headline: string;
+  subheadline?: string;
+  themeId: "clean" | "bold" | "calm";
+  width: number;
+  height: number;
+  durationSec: number;
+}
+
+export interface RenderCompositionOptions {
+  workingDir: string;
+  html: string;
+  outputPath: string;
+  width: number;
+  height: number;
+  durationSec: number;
+}
+
+export function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+/** Find the chrome-headless-shell binary installed by `hyperframes browser ensure`. */
+export function resolveChromePath(): string | undefined {
+  const root = path.join(process.env.HOME ?? "", ".cache", "hyperframes", "chrome", "chrome-headless-shell");
+  const cached: string[] = [];
+  if (fs.existsSync(root)) {
+    cached.push(
+      ...fs
+        .readdirSync(root, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .sort()
+        .reverse()
+        .map((entry) =>
+          path.join(root, entry.name, "chrome-headless-shell-linux64", "chrome-headless-shell"),
+        ),
+    );
+  }
+  return [
+    process.env.CHROME_PATH,
+    process.env.HYPERFRAMES_BROWSER_PATH,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    ...cached,
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+  ]
+    .filter((value): value is string => Boolean(value))
+    .find((candidate) => fs.existsSync(candidate));
+}
+
+/** Fill the hardcoded-safe title-hook HTML template with validated text data. */
+export function renderSceneHtml(options: RenderSceneHtmlOptions): string {
+  const theme = getTheme(options.themeId);
+  const scale = options.width / 540;
+  const templatePath = path.join(process.cwd(), "templates", "title-hook.html");
+  return fs
+    .readFileSync(templatePath, "utf8")
+    .replaceAll("{{WIDTH}}", String(options.width))
+    .replaceAll("{{HEIGHT}}", String(options.height))
+    .replaceAll("{{DURATION}}", options.durationSec.toFixed(3))
+    .replaceAll("{{SCALE}}", String(scale))
+    .replaceAll("{{BG}}", theme.bg)
+    .replaceAll("{{ACCENT}}", theme.accent)
+    .replaceAll("{{TEXT}}", theme.text)
+    .replaceAll("{{GSAP_SRC}}", "./gsap.min.js")
+    .replaceAll("{{HEADLINE}}", escapeHtml(options.headline))
+    .replaceAll("{{SUBHEADLINE}}", escapeHtml(options.subheadline ?? ""));
+}
+
+/** Render one HTML composition to a silent MP4 via HyperFrames with 1 worker. */
+export function renderComposition(options: RenderCompositionOptions): void {
+  const root = process.cwd();
+  fs.mkdirSync(options.workingDir, { recursive: true });
+
+  const gsapSource = path.join(root, "node_modules", "gsap", "dist", "gsap.min.js");
+  fs.copyFileSync(gsapSource, path.join(options.workingDir, "gsap.min.js"));
+  fs.writeFileSync(path.join(options.workingDir, "composition.html"), options.html, "utf8");
+
+  const cliEntry = path.join(root, "node_modules", "hyperframes", "bin", "hyperframes.mjs");
+  const env = { ...process.env };
+  const chromePath = resolveChromePath();
+  if (chromePath) {
+    env.HYPERFRAMES_BROWSER_PATH = chromePath;
+    env.PUPPETEER_EXECUTABLE_PATH = chromePath;
+  }
+
+  execFileSync(
+    process.execPath,
+    [
+      cliEntry,
+      "render",
+      "--composition",
+      "composition.html",
+      "--output",
+      options.outputPath,
+      "--workers",
+      "1",
+      "--no-browser-gpu",
+      "--low-memory-mode",
+      "--quality",
+      "draft",
+      "--fps",
+      "30",
+      "--frames-cache-dir",
+      "/tmp/gerakkata-hf-cache",
+    ],
+    { cwd: options.workingDir, env, stdio: "pipe" },
+  );
+
+  if (!fs.existsSync(options.outputPath)) {
+    throw new Error(`HyperFrames finished without producing ${options.outputPath}`);
+  }
+}

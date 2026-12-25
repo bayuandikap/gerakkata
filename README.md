@@ -2,7 +2,7 @@
 
 Pembuat video motion-graphics bernarasi dari satu kalimat atau skrip. Gratis, self-hosted, tanpa layanan berbayar. Antarmuka Bahasa Indonesia.
 
-> **Status: Milestone 1** — membuktikan toolchain HTML/CSS/GSAP → MP4 dengan HyperFrames di Google Cloud Shell.
+> **Status: Milestone 2** — TTS per scene, timing mengikuti audio nyata, musik bed dengan ducking, dan subtitle word-highlight.
 
 ## Prasyarat
 - Google Cloud Shell (Node.js >= 22.19, `npm`, akses `sudo` untuk `apt-get`)
@@ -32,6 +32,11 @@ cp .env.example .env
 # 6. Uji toolchain M1: satu template hardcoded → MP4 540x960
 npm run render:m1
 ffprobe -hide_banner storage/renders/m1-test.mp4
+
+# 7. Uji M2: TTS (edge-tts, butuh internet) + musik + subtitle word-highlight
+npm test
+npm run render:m2
+ffprobe -hide_banner storage/renders/m2-test.mp4
 ```
 
 `storage/` berisi database SQLite dan hasil render; tidak masuk git. `scripts/setup.sh` menginstal `ffmpeg`, font, dan dependensi Chromium, lalu mengunduh `chrome-headless-shell` untuk HyperFrames ke `$HOME/.cache/hyperframes`. Jalankan ulang `scripts/setup.sh` setelah sesi Cloud Shell baru karena perubahan sistem di luar `$HOME` tidak persisten.

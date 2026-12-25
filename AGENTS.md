@@ -25,6 +25,7 @@
 ## License notes
 - HyperFrames: Apache 2.0 (`hyperframes` npm package).
 - GSAP 3.15.1: Standard "No Charge" GSAP License (Webflow, effective 2025-04-30; last modified 2025-05-30). Free for commercial use, all plugins included. Restriction: no use inside no-code visual animation builders competing with Webflow, no removal of proprietary notices, no reverse engineering to build competing products. This app renders preset HTML templates and does not expose a visual animation builder. Official terms: https://gsap.com/community/standard-license
+- `node-edge-tts` 1.2.12: MIT (default TTS provider; uses Microsoft Edge's free online TTS service without an API key, unofficial, requires internet).
 - Asset sources and licenses are recorded in `assets/LICENSES.md`.
 
 ## Commands
