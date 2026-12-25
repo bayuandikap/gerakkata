@@ -62,7 +62,9 @@ export function resolveChromePath(): string | undefined {
 /** Fill the hardcoded-safe title-hook HTML template with validated text data. */
 export function renderSceneHtml(options: RenderSceneHtmlOptions): string {
   const theme = getTheme(options.themeId);
-  const scale = options.width / 540;
+  const scale = Math.min(options.width / 540, options.height / 960);
+  const offsetX = Math.round((options.width - 540 * scale) / 2);
+  const offsetY = Math.round((options.height - 960 * scale) / 2);
   const templatePath = path.join(process.cwd(), "templates", "title-hook.html");
   return fs
     .readFileSync(templatePath, "utf8")
@@ -70,6 +72,8 @@ export function renderSceneHtml(options: RenderSceneHtmlOptions): string {
     .replaceAll("{{HEIGHT}}", String(options.height))
     .replaceAll("{{DURATION}}", options.durationSec.toFixed(3))
     .replaceAll("{{SCALE}}", String(scale))
+    .replaceAll("{{OFFSET_X}}", String(offsetX))
+    .replaceAll("{{OFFSET_Y}}", String(offsetY))
     .replaceAll("{{BG}}", theme.bg)
     .replaceAll("{{ACCENT}}", theme.accent)
     .replaceAll("{{TEXT}}", theme.text)

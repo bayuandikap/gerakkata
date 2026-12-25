@@ -1,0 +1,194 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import type { PrismaClient } from "../../../generated/prisma/client";
+import { prisma as defaultPrisma } from "../db";
+import { completeJob, failJob, updateJobProgress } from "../jobs/queue";
+import { burnSubtitles, concatVideos, createGapVideo, mixAudio, type SfxTrack } from "../media/ffmpeg";
+import { getResolution } from "../media/resolution";
+import { generateWordHighlightAss } from "../media/subtitles";
+import { buildSceneTimeline, buildWordTimeline, type WordTiming } from "../media/timing";
+import { renderComposition } from "../templates/render-html";
+import { renderStoryboardSceneHtml } from "../templates/scene-html";
+import { getTheme } from "../templates/themes";
+import type { TTSProviderName } from "../tts";
+import { synthesizeWithFallback } from "../tts";
+import { storyboardFromDb } from "../storyboard/project";
+
+const ROOT = process.cwd();
+const TEMP_ROOT = "/tmp/gerakkata";
+const GAP_MS = 180;
+
+/** Resolve a local SFX file for a storyboard cue (populated in M5). */
+export function resolveSfxFile(cue: string): string | undefined {
+  const file = path.join(ROOT, "assets", "sfx", `${cue}.mp3`);
+  return cue !== "none" && fs.existsSync(file) ? file : undefined;
+}
+
+/**
+ * Full render of one queued RenderJob: TTS per scene -> exact audio timeline ->
+ * HyperFrames visuals (1 worker) -> FFmpeg mix + ASS word-highlight burn-in.
+ * All intermediate files live under /tmp/gerakkata; only the final MP4 is copied
+ * into $HOME/storage/renders.
+ */
+export async function processRenderJob(jobId: string, db: PrismaClient = defaultPrisma): Promise<string> {
+  const job = await db.renderJob.findUnique({ where: { id: jobId } });
+  if (!job) throw new Error(`RenderJob not found: ${jobId}`);
+  const project = await db.project.findUnique({
+    where: { id: job.projectId },
+    include: { scenes: { orderBy: { order: "asc" } } },
+  });
+  if (!project) throw new Error(`Project not found: ${job.projectId}`);
+
+  const logs: string[] = [];
+  const log = async (stage: "tts" | "render_scenes" | "compose" | "finalize", progress: number, message: string) => {
+    logs.push(message);
+    await updateJobProgress(jobId, stage, progress, db, { lines: logs.slice(-20) });
+    console.log(`[worker] ${jobId} ${progress}% ${message}`);
+  };
+
+  try {
+    const storyboard = storyboardFromDb(project, project.scenes);
+    const { width, height } = getResolution(project.aspectRatio);
+    const theme = getTheme(project.style);
+    const workDir = path.join(TEMP_ROOT, "jobs", jobId);
+    fs.rmSync(workDir, { recursive: true, force: true });
+    fs.mkdirSync(workDir, { recursive: true });
+
+    const provider = (process.env.TTS_PROVIDER ?? "auto") as TTSProviderName;
+    await log("tts", 8, `Memulai TTS (${provider}) untuk ${storyboard.scenes.length} scene di ${width}x${height}...`);
+
+    const synthesized: Array<{
+      audioPath: string;
+      durationMs: number;
+      wordTimings: WordTiming[];
+      sceneIndex: number;
+    }> = [];
+
+    for (let i = 0; i < storyboard.scenes.length; i++) {
+      const scene = storyboard.scenes[i];
+      const result = await synthesizeWithFallback(
+        { text: scene.narration, voice: project.voice, language: project.language },
+        provider,
+      );
+      const audioPath = path.join(workDir, `voice-${i}.mp3`);
+      fs.writeFileSync(audioPath, result.audio);
+      const dbScene = project.scenes.find((item) => item.order === i);
+      if (dbScene) {
+        await db.scene.update({
+          where: { id: dbScene.id },
+          data: {
+            durationMs: result.durationMs,
+            audioPath,
+            wordTimings: result.wordTimings as object,
+          },
+        });
+      }
+      synthesized.push({
+        audioPath,
+        durationMs: result.durationMs,
+        wordTimings: result.wordTimings,
+        sceneIndex: i,
+      });
+      const progress = 8 + Math.round((30 * (i + 1)) / storyboard.scenes.length);
+      await log("tts", progress, `Scene ${i + 1}/${storyboard.scenes.length}: suara ${result.durationMs} ms, ${result.wordTimings.length} kata (${result.providerId})`);
+    }
+
+    const timeline = buildSceneTimeline(
+      synthesized.map((item) => ({ durationMs: item.durationMs })),
+      GAP_MS,
+    );
+    const absoluteWords = buildWordTimeline(
+      synthesized.map((item) => item.wordTimings),
+      timeline.scenes,
+    );
+
+    const subtitlePath = path.join(workDir, "subtitles.ass");
+    fs.writeFileSync(
+      subtitlePath,
+      generateWordHighlightAss({
+        width,
+        height,
+        words: absoluteWords,
+        highlightColor: theme.accent,
+      }),
+      "utf8",
+    );
+
+    await log("render_scenes", 40, "Menggambar animasi tiap scene dengan HyperFrames (1 worker)...");
+    const segments: string[] = [];
+    for (let i = 0; i < storyboard.scenes.length; i++) {
+      const timing = timeline.scenes[i];
+      const segmentPath = path.join(workDir, `scene-${i}.mp4`);
+      renderComposition({
+        workingDir: path.join(workDir, `scene-${i}`),
+        html: renderStoryboardSceneHtml(storyboard.scenes[i], {
+          width,
+          height,
+          durationSec: (timing.durationMs + 60) / 1000,
+        }),
+        outputPath: segmentPath,
+        width,
+        height,
+        durationSec: (timing.durationMs + 60) / 1000,
+      });
+      segments.push(segmentPath);
+      if (i < storyboard.scenes.length - 1) {
+        const gapPath = path.join(workDir, `gap-${i}.mp4`);
+        createGapVideo(theme.bg, width, height, GAP_MS, gapPath);
+        segments.push(gapPath);
+      }
+      const progress = 40 + Math.round((35 * (i + 1)) / storyboard.scenes.length);
+      await log("render_scenes", progress, `Animasi scene ${i + 1}/${storyboard.scenes.length} selesai.`);
+    }
+
+    await log("compose", 80, "Menggabungkan video, suara, musik, dan efek suara...");
+    const silentVideo = path.join(workDir, "video-silent.mp4");
+    concatVideos(segments, silentVideo);
+
+    const sfx: SfxTrack[] = [];
+    storyboard.scenes.forEach((scene, i) => {
+      const file = resolveSfxFile(scene.sfxCue);
+      if (file) sfx.push({ filePath: file, startMs: timeline.scenes[i].startMs, volume: 0.45 });
+    });
+    const musicFile = path.join(ROOT, "assets", "music", "gerakkata-ambient.mp3");
+    const mixedAudio = path.join(workDir, "mixed.m4a");
+    await mixAudio({
+      voices: synthesized.map((item, i) => ({ filePath: item.audioPath, startMs: timeline.scenes[i].startMs })),
+      sfx,
+      musicFile: fs.existsSync(musicFile) ? musicFile : undefined,
+      musicVolume: 0.18,
+      totalDurationMs: timeline.totalDurationMs,
+      outputPath: mixedAudio,
+    });
+
+    await log("finalize", 90, "Menyisipkan subtitle word-highlight ke MP4 akhir...");
+    const tempFinal = path.join(workDir, "final.mp4");
+    await burnSubtitles({
+      videoPath: silentVideo,
+      audioPath: mixedAudio,
+      subtitlePath,
+      outputPath: tempFinal,
+    });
+
+    const filename = `${jobId}.mp4`;
+    const rendersDir = path.join(ROOT, "storage", "renders");
+    fs.mkdirSync(rendersDir, { recursive: true });
+    const finalPath = path.join(rendersDir, filename);
+    fs.copyFileSync(tempFinal, finalPath);
+
+    const probe = execFileSync(
+      "ffprobe",
+      ["-v", "error", "-show_entries", "format=duration,size", "-of", "default=noprint_wrappers=1:nokey=1", finalPath],
+      { encoding: "utf8" },
+    ).trim();
+    await log("finalize", 98, `MP4 siap (${(fs.statSync(finalPath).size / 1024).toFixed(1)} KB), probe: ${probe.replaceAll("\n", " / ")}`);
+    await completeJob(jobId, filename, db);
+    return filename;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    logs.push(`Gagal: ${message}`);
+    await failJob(jobId, message, db);
+    throw error;
+  }
+}

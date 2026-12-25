@@ -6,7 +6,7 @@ import { PrismaClient } from "../../generated/prisma/client";
 
 export function resolveDatabaseUrl(raw: string): string {
   if (!raw.startsWith("file:") || raw.startsWith("file:/")) return raw;
-  return `file:${path.resolve(process.cwd(), raw.slice("file:".length))}`;
+  return `file:${path.resolve(/* turbopackIgnore: true */ process.cwd(), raw.slice("file:".length))}`;
 }
 
 const url = resolveDatabaseUrl(process.env.DATABASE_URL ?? "file:./storage/gerakkata.db");

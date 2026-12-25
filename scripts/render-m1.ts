@@ -75,6 +75,8 @@ function main(): void {
     .replaceAll("{{HEIGHT}}", String(HEIGHT))
     .replaceAll("{{DURATION}}", String(DURATION))
     .replaceAll("{{SCALE}}", String(SCALE))
+    .replaceAll("{{OFFSET_X}}", "0")
+    .replaceAll("{{OFFSET_Y}}", "0")
     .replaceAll("{{BG}}", "#0F172A")
     .replaceAll("{{ACCENT}}", "#38BDF8")
     .replaceAll("{{TEXT}}", "#F8FAFC")

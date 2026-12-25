@@ -2,7 +2,7 @@
 
 Pembuat video motion-graphics bernarasi dari satu kalimat atau skrip. Gratis, self-hosted, tanpa layanan berbayar. Antarmuka Bahasa Indonesia.
 
-> **Status: Milestone 3** — storyboard LLM (Gemini free tier) + validasi Zod + retry, selain pipeline TTS/audio/subtitle dari M2.
+> **Status: Milestone 4** — antarmuka web Bahasa Indonesia (input, editor storyboard, progress, pratinjau MP4) + worker Node terpisah yang memproses antrean SQLite satu job per waktu.
 
 ## Prasyarat
 - Google Cloud Shell (Node.js >= 22.19, `npm`, akses `sudo` untuk `apt-get`)
@@ -42,9 +42,15 @@ ffprobe -hide_banner storage/renders/m2-test.mp4
 npm run storyboard:generate -- "Tips hemat listrik di rumah"
 # Tanpa API key, uji alur validasi + retry dengan provider demo:
 npm run storyboard:generate -- "Tips hemat listrik di rumah" --demo
+
+# 9. Uji M4: jalankan web UI (Terminal 1) dan worker (Terminal 2)
+npm run dev       # Web Preview di port 8080
+npm run worker    # memproses 1 render job per waktu dari SQLite
 ```
 
 Kunci Gemini gratis: https://aistudio.google.com/apikey (tanpa kartu kredit). Simpan di `.env` sebagai `GEMINI_API_KEY`; jangan pernah commit `.env`. Model default: `gemini-3.5-flash-lite` (free tier; `gemini-2.5-flash` sudah tidak tersedia untuk pengguna baru).
+
+Buka **Web Preview port 8080**: masukkan ide → **Buat storyboard** → sunting narasi/teks layar di editor → **Simpan storyboard** → **Render video** → pantau progres lalu putar/unduh MP4 di halaman yang sama. Pastikan `npm run worker` aktif di terminal kedua; bila antrean menumpuk tanpa worker, UI akan mengingatkan.
 
 `storage/` berisi database SQLite dan hasil render; tidak masuk git. `scripts/setup.sh` menginstal `ffmpeg`, font, dan dependensi Chromium, lalu mengunduh `chrome-headless-shell` untuk HyperFrames ke `$HOME/.cache/hyperframes`. Jalankan ulang `scripts/setup.sh` setelah sesi Cloud Shell baru karena perubahan sistem di luar `$HOME` tidak persisten.
 
@@ -63,7 +69,10 @@ scripts/setup.sh       # reinstall paket sistem (idempoten)
 scripts/render-m1.ts   # uji render template hardcoded
 templates/             # HTML/CSS/GSAP template (LLM tidak pernah menulis ini)
 prisma/schema.prisma   # Project, Scene, RenderJob
-src/app/               # Next.js App Router (UI + API)
+src/app/               # Next.js App Router (UI Bahasa Indonesia + API routes)
+src/components/        # komponen klien editor & pratinjau
 src/worker/            # worker Node terpisah (1 job per waktu)
+src/lib/jobs/          # antrean SQLite atomik
+src/lib/render/        # pipeline render worker (TTS → HyperFrames → FFmpeg)
 storage/               # DB + render output (gitignored)
 ```

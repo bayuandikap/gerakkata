@@ -1,0 +1,110 @@
+import type { PrismaClient } from "../../../generated/prisma/client";
+import { prisma as defaultPrisma } from "../db";
+
+export type JobStatus = "queued" | "running" | "done" | "failed" | "canceled";
+export type JobStage = "queued" | "tts" | "render_scenes" | "compose" | "finalize" | "done" | "failed";
+
+type Db = PrismaClient;
+
+/** Put a new render job at the back of the SQLite queue. */
+export async function enqueueRenderJob(projectId: string, db: Db = defaultPrisma) {
+  const project = await db.project.findUnique({ where: { id: projectId } });
+  if (!project) throw new Error(`Project not found: ${projectId}`);
+  return db.renderJob.create({
+    data: { projectId, status: "queued", stage: "queued", progress: 0 },
+  });
+}
+
+/**
+ * Atomically claim the oldest queued job. With a single worker process and a
+ * conditional update inside a transaction, no job can be claimed twice.
+ */
+export async function claimNextJob(db: Db = defaultPrisma) {
+  return db.$transaction(async (tx) => {
+    const candidate = await tx.renderJob.findFirst({
+      where: { status: "queued" },
+      orderBy: { createdAt: "asc" },
+    });
+    if (!candidate) return null;
+    const updated = await tx.renderJob.updateMany({
+      where: { id: candidate.id, status: "queued" },
+      data: { status: "running", stage: "tts", progress: 5, startedAt: new Date(), error: null },
+    });
+    if (updated.count !== 1) return null;
+    return tx.renderJob.findUnique({ where: { id: candidate.id } });
+  });
+}
+
+export async function updateJobProgress(
+  jobId: string,
+  stage: JobStage,
+  progress: number,
+  db: Db = defaultPrisma,
+  logs?: { lines: string[] },
+) {
+  return db.renderJob.update({
+    where: { id: jobId },
+    data: {
+      stage,
+      progress: Math.min(100, Math.max(0, Math.round(progress))),
+      ...(logs ? { logs } : {}),
+    },
+  });
+}
+
+export async function completeJob(jobId: string, outputPath: string, db: Db = defaultPrisma) {
+  return db.$transaction(async (tx) => {
+    const job = await tx.renderJob.update({
+      where: { id: jobId },
+      data: {
+        status: "done",
+        stage: "done",
+        progress: 100,
+        outputPath,
+        finishedAt: new Date(),
+      },
+    });
+    await tx.project.update({ where: { id: job.projectId }, data: { status: "done" } });
+    return job;
+  });
+}
+
+export async function failJob(jobId: string, message: string, db: Db = defaultPrisma) {
+  return db.$transaction(async (tx) => {
+    const job = await tx.renderJob.update({
+      where: { id: jobId },
+      data: {
+        status: "failed",
+        stage: "failed",
+        error: message.slice(0, 1000),
+        finishedAt: new Date(),
+      },
+    });
+    await tx.project.update({ where: { id: job.projectId }, data: { status: "failed" } });
+    return job;
+  });
+}
+
+/** Called on worker startup: a crashed worker cannot leave a job stuck in `running`. */
+export async function resetStaleJobs(db: Db = defaultPrisma) {
+  return db.renderJob.updateMany({
+    where: { status: "running" },
+    data: {
+      status: "failed",
+      stage: "failed",
+      error: "Worker restarted before this job finished; please render again.",
+      finishedAt: new Date(),
+    },
+  });
+}
+
+export async function getJob(jobId: string, db: Db = defaultPrisma) {
+  return db.renderJob.findUnique({ where: { id: jobId } });
+}
+
+export async function listJobsForProject(projectId: string, db: Db = defaultPrisma) {
+  return db.renderJob.findMany({
+    where: { projectId },
+    orderBy: { createdAt: "desc" },
+  });
+}

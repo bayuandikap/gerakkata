@@ -183,3 +183,64 @@ export async function burnSubtitles(options: BurnSubtitlesOptions): Promise<void
     outputPath,
   ]);
 }
+
+/** Concatenate silent video segments sharing the same resolution and frame rate. */
+export function concatVideos(inputs: string[], outputPath: string): void {
+  if (inputs.length === 0) throw new Error("No video segments to concatenate");
+  if (inputs.length === 1) {
+    execFileSync("ffmpeg", [
+      "-y",
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-i",
+      inputs[0],
+      "-c",
+      "copy",
+      outputPath,
+    ]);
+    return;
+  }
+  const args: string[] = ["-y", "-hide_banner", "-loglevel", "error"];
+  for (const input of inputs) args.push("-i", input);
+  const filter = inputs.map((_, index) => `[${index}:v]`).join("") + `concat=n=${inputs.length}:v=1:a=0[v]`;
+  args.push(
+    "-filter_complex",
+    filter,
+    "-map",
+    "[v]",
+    "-c:v",
+    "libx264",
+    "-preset",
+    "veryfast",
+    "-crf",
+    "20",
+    "-pix_fmt",
+    "yuv420p",
+    "-r",
+    "30",
+    outputPath,
+  );
+  execFileSync("ffmpeg", args);
+}
+
+/** Create a solid-color silent gap segment between scenes. */
+export function createGapVideo(color: string, width: number, height: number, durationMs: number, outputPath: string): void {
+  execFileSync("ffmpeg", [
+    "-y",
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    `color=c=${color.replace("#", "0x")}:s=${width}x${height}:r=30:d=${(durationMs / 1000).toFixed(3)}`,
+    "-c:v",
+    "libx264",
+    "-preset",
+    "ultrafast",
+    "-pix_fmt",
+    "yuv420p",
+    outputPath,
+  ]);
+}
