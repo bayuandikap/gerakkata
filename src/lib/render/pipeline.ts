@@ -67,10 +67,15 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
 
     for (let i = 0; i < storyboard.scenes.length; i++) {
       const scene = storyboard.scenes[i];
-      const result = await synthesizeWithFallback(
-        { text: scene.narration, voice: project.voice, language: project.language },
-        provider,
-      );
+      const result = await Promise.race([
+        synthesizeWithFallback(
+          { text: scene.narration, voice: project.voice, language: project.language },
+          provider,
+        ),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error(`TTS timeout untuk scene ${i + 1}`)), 90_000),
+        ),
+      ]);
       const audioPath = path.join(workDir, `voice-${i}.mp3`);
       fs.writeFileSync(audioPath, result.audio);
       const dbScene = project.scenes.find((item) => item.order === i);

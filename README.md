@@ -2,7 +2,7 @@
 
 Pembuat video motion-graphics bernarasi dari satu kalimat atau skrip. Gratis, self-hosted, tanpa layanan berbayar. Antarmuka Bahasa Indonesia.
 
-> **Status: Milestone 4** — antarmuka web Bahasa Indonesia (input, editor storyboard, progress, pratinjau MP4) + worker Node terpisah yang memproses antrean SQLite satu job per waktu.
+> **Status: Milestone 5** — 7 template HTML/CSS/GSAP, 3 tema, SFX/musik lokal original, editor storyboard, antrean SQLite + worker terpisah, dan render MP4 9:16/16:9 (test/full) end-to-end.
 
 ## Prasyarat
 - Google Cloud Shell (Node.js >= 22.19, `npm`, akses `sudo` untuk `apt-get`)
@@ -43,14 +43,22 @@ npm run storyboard:generate -- "Tips hemat listrik di rumah"
 # Tanpa API key, uji alur validasi + retry dengan provider demo:
 npm run storyboard:generate -- "Tips hemat listrik di rumah" --demo
 
-# 9. Uji M4: jalankan web UI (Terminal 1) dan worker (Terminal 2)
-npm run dev       # Web Preview di port 8080
-npm run worker    # memproses 1 render job per waktu dari SQLite
+# 9. Jalankan aplikasi (M4/M5, dua terminal)
+npm run dev       # Terminal 1: Web Preview di port 8080
+npm run worker    # Terminal 2: memproses 1 render job per waktu dari SQLite
+
+# 10. Uji M5 end-to-end satu perintah (CLI, Gemini + render)
+npm run render:m5 -- "Cara membuat kopi tubruk nikmat di rumah" --duration 60 --style bold --quality full
+# --quality test = 540x960 lebih cepat; --quality full = 1080x1920
+# Pakai storyboard JSON yang sudah ada:
+npm run render:m5 -- --file storage/storyboards/<file>.json --quality full
 ```
 
 Kunci Gemini gratis: https://aistudio.google.com/apikey (tanpa kartu kredit). Simpan di `.env` sebagai `GEMINI_API_KEY`; jangan pernah commit `.env`. Model default: `gemini-3.5-flash-lite` (free tier; `gemini-2.5-flash` sudah tidak tersedia untuk pengguna baru).
 
-Buka **Web Preview port 8080**: masukkan ide → **Buat storyboard** → sunting narasi/teks layar di editor → **Simpan storyboard** → **Render video** → pantau progres lalu putar/unduh MP4 di halaman yang sama. Pastikan `npm run worker` aktif di terminal kedua; bila antrean menumpuk tanpa worker, UI akan mengingatkan.
+Alur UI: buka **Web Preview port 8080** → masukkan ide → **Buat storyboard** → sunting narasi/teks layar di editor → **Simpan storyboard** → **Render video** → pantau progres → putar/unduh MP4. Pastikan `npm run worker` aktif di terminal kedua.
+
+Kualitas render diatur lewat `RENDER_QUALITY` di `.env`: `test` (540x960 / 960x540, default) atau `full` (1080x1920 / 1920x1080 untuk output akhir). HyperFrames memakai tier `draft` untuk `test` dan `delivery` untuk `full`. Musik latar (`assets/music/gerakkata-ambient.mp3`) dan 5 SFX (`assets/sfx/{pop,whoosh,ding,impact,transition}.mp3`) dibuat lokal dengan FFmpeg (CC0, lihat `assets/LICENSES.md`).
 
 `storage/` berisi database SQLite dan hasil render; tidak masuk git. `scripts/setup.sh` menginstal `ffmpeg`, font, dan dependensi Chromium, lalu mengunduh `chrome-headless-shell` untuk HyperFrames ke `$HOME/.cache/hyperframes`. Jalankan ulang `scripts/setup.sh` setelah sesi Cloud Shell baru karena perubahan sistem di luar `$HOME` tidak persisten.
 
@@ -66,8 +74,10 @@ Pemisahan `$HOME` hanya 4,8 GB (terpakai ~3,9 GB oleh environment + `node_module
 ```text
 scripts/check-env.sh   # nproc, free -h, df -h, cek tooling
 scripts/setup.sh       # reinstall paket sistem (idempoten)
-scripts/render-m1.ts   # uji render template hardcoded
-templates/             # HTML/CSS/GSAP template (LLM tidak pernah menulis ini)
+scripts/render-m2.ts   # uji TTS + subtitle + musik
+scripts/render-m5.ts   # render end-to-end M5 (Gemini → SQLite → pipeline)
+templates/             # 7 komposisi HTML/CSS/GSAP (LLM tidak pernah menulis ini)
+assets/                # musik & SFX lokal (CC0), catatan lisensi
 prisma/schema.prisma   # Project, Scene, RenderJob
 src/app/               # Next.js App Router (UI Bahasa Indonesia + API routes)
 src/components/        # komponen klien editor & pratinjau

@@ -1,15 +1,19 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { TEMPLATE_IDS, type TemplateId } from "../storyboard/schema";
 import { getTheme } from "./themes";
 
 export interface RenderSceneHtmlOptions {
-  headline: string;
+  headline?: string;
   subheadline?: string;
+  templateId?: TemplateId;
   themeId: "clean" | "bold" | "calm";
   width: number;
   height: number;
   durationSec: number;
+  /** Additional HTML-escaped placeholder values for template-specific fields. */
+  variables?: Record<string, string>;
 }
 
 export interface RenderCompositionOptions {
@@ -59,27 +63,42 @@ export function resolveChromePath(): string | undefined {
     .find((candidate) => fs.existsSync(candidate));
 }
 
-/** Fill the hardcoded-safe title-hook HTML template with validated text data. */
+/** Fill one of the 7 approved HTML/CSS/GSAP compositions with validated, escaped data. */
 export function renderSceneHtml(options: RenderSceneHtmlOptions): string {
+  const templateId = options.templateId ?? "title-hook";
+  if (!TEMPLATE_IDS.includes(templateId)) {
+    throw new Error(`Unknown template: ${templateId}`);
+  }
   const theme = getTheme(options.themeId);
   const scale = Math.min(options.width / 540, options.height / 960);
   const offsetX = Math.round((options.width - 540 * scale) / 2);
   const offsetY = Math.round((options.height - 960 * scale) / 2);
-  const templatePath = path.join(process.cwd(), "templates", "title-hook.html");
-  return fs
-    .readFileSync(templatePath, "utf8")
-    .replaceAll("{{WIDTH}}", String(options.width))
-    .replaceAll("{{HEIGHT}}", String(options.height))
-    .replaceAll("{{DURATION}}", options.durationSec.toFixed(3))
-    .replaceAll("{{SCALE}}", String(scale))
-    .replaceAll("{{OFFSET_X}}", String(offsetX))
-    .replaceAll("{{OFFSET_Y}}", String(offsetY))
-    .replaceAll("{{BG}}", theme.bg)
-    .replaceAll("{{ACCENT}}", theme.accent)
-    .replaceAll("{{TEXT}}", theme.text)
-    .replaceAll("{{GSAP_SRC}}", "./gsap.min.js")
-    .replaceAll("{{HEADLINE}}", escapeHtml(options.headline))
-    .replaceAll("{{SUBHEADLINE}}", escapeHtml(options.subheadline ?? ""));
+  const templatePath = path.join(process.cwd(), "templates", `${templateId}.html`);
+  const values: Record<string, string> = {
+    WIDTH: String(options.width),
+    HEIGHT: String(options.height),
+    DURATION: options.durationSec.toFixed(3),
+    SCALE: String(scale),
+    OFFSET_X: String(offsetX),
+    OFFSET_Y: String(offsetY),
+    BG: theme.bg,
+    ACCENT: theme.accent,
+    TEXT: theme.text,
+    GSAP_SRC: "./gsap.min.js",
+    HEADLINE: escapeHtml(options.headline ?? ""),
+    SUBHEADLINE: escapeHtml(options.subheadline ?? ""),
+    ...(options.variables ?? {}),
+  };
+
+  let html = fs.readFileSync(templatePath, "utf8");
+  for (const [key, value] of Object.entries(values)) {
+    html = html.replaceAll(`{{${key}}}`, value);
+  }
+  const missing = [...html.matchAll(/\{\{([A-Z0-9_]+)\}\}/g)].map((match) => match[1]);
+  if (missing.length > 0) {
+    throw new Error(`Template ${templateId} has unfilled placeholders: ${[...new Set(missing)].join(", ")}`);
+  }
+  return html;
 }
 
 /** Render one HTML composition to a silent MP4 via HyperFrames with 1 worker. */
@@ -98,6 +117,7 @@ export function renderComposition(options: RenderCompositionOptions): void {
     env.HYPERFRAMES_BROWSER_PATH = chromePath;
     env.PUPPETEER_EXECUTABLE_PATH = chromePath;
   }
+  const quality = (process.env.RENDER_QUALITY ?? "test") === "full" ? "delivery" : "draft";
 
   execFileSync(
     process.execPath,
@@ -113,7 +133,7 @@ export function renderComposition(options: RenderCompositionOptions): void {
       "--no-browser-gpu",
       "--low-memory-mode",
       "--quality",
-      "draft",
+      quality,
       "--fps",
       "30",
       "--frames-cache-dir",

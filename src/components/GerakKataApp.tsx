@@ -19,6 +19,23 @@ const TEMPLATE_LABELS: Record<string, string> = {
   quote: "Kutipan",
   outro: "Penutup",
 };
+const SFX_LABELS: Record<string, string> = {
+  none: "Tanpa efek",
+  pop: "Pop",
+  whoosh: "Whoosh",
+  ding: "Ding",
+  impact: "Impact",
+  transition: "Transisi",
+};
+const TEMPLATE_JSON_HINT: Record<string, string> = {
+  "title-hook": '{"headline": "...", "subheadline": "..."}',
+  "bullet-list": '{"headline": "...", "items": ["...", "..."]}',
+  "big-number": '{"headline": "...", "number": "26°C", "caption": "..."}',
+  comparison: '{"headline": "...", "leftLabel": "...", "rightLabel": "...", "leftPoints": ["..."], "rightPoints": ["..."]}',
+  timeline: '{"headline": "...", "steps": ["...", "..."]}',
+  quote: '{"quote": "...", "author": "..."}',
+  outro: '{"headline": "...", "cta": "..."}',
+};
 const STAGE_LABELS: Record<string, string> = {
   queued: "Menunggu worker...",
   tts: "Membuat suara narasi...",
@@ -471,7 +488,7 @@ export default function GerakKataApp() {
                             className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100"
                           >
                             {SFX_CUES.map((cue) => (
-                              <option key={cue} value={cue}>{cue}</option>
+                              <option key={cue} value={cue}>{SFX_LABELS[cue]}</option>
                             ))}
                           </select>
                         </label>
@@ -497,6 +514,9 @@ export default function GerakKataApp() {
                           disabled={renderActive}
                           className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-slate-100"
                         />
+                        <span className="mt-1 block text-[11px] text-slate-500">
+                          Contoh: {TEMPLATE_JSON_HINT[scene.templateId] ?? ""}
+                        </span>
                         {sceneErrors[index] && (
                           <span className="mt-1 block text-rose-300">{sceneErrors[index]}</span>
                         )}

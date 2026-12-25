@@ -30,7 +30,7 @@ Rules:
 - sfxCue must be one of: "none", "pop", "whoosh", "ding", "impact", "transition".
 - visualParams.theme must equal the requested style for every scene.
 - Keep on-screen text short and legible for vertical 9:16 social video (TikTok/Reels safe area).
-- narration should be natural spoken language, about 10-18 words per scene (roughly 5-8 seconds of speech). Do NOT include the exact duration in JSON.
+- narration should be natural spoken language with the word count given in the request so the total runtime matches the target duration. Do NOT include the exact duration in JSON.
 - First scene should be title-hook; last scene should be outro. Vary the middle templates.
 
 Output JSON shape:
@@ -43,21 +43,52 @@ Output JSON shape:
   "scenes": [ ... ]
 }`;
 
-function sceneCountForDuration(durationSec: 30 | 60 | 90): { min: number; max: number; target: number } {
+export interface SceneCountRange {
+  min: number;
+  max: number;
+  target: number;
+}
+
+export function sceneCountForDuration(durationSec: 30 | 60 | 90): SceneCountRange {
   if (durationSec === 30) return { min: 4, max: 5, target: 4 };
   if (durationSec === 90) return { min: 9, max: 12, target: 10 };
   return { min: 6, max: 9, target: 7 };
 }
 
+export interface NarrationGuidance extends SceneCountRange {
+  wordsMin: number;
+  wordsMax: number;
+  secondsMin: number;
+  secondsMax: number;
+}
+
+/**
+ * Edge TTS Indonesian at +0% speaks roughly 2 words per second, so the per-scene
+ * word budget is derived from the requested total duration and target scene count.
+ */
+export function narrationGuidance(durationSec: 30 | 60 | 90): NarrationGuidance {
+  const range = sceneCountForDuration(durationSec);
+  const avgSec = durationSec / range.target;
+  const words = Math.round(avgSec * 2);
+  return {
+    ...range,
+    wordsMin: Math.max(6, words - 2),
+    wordsMax: words + 2,
+    secondsMin: Math.max(3, Math.round((avgSec - 1.5) * 10) / 10),
+    secondsMax: Math.round((avgSec + 1) * 10) / 10,
+  };
+}
+
 export function buildUserPrompt(request: StoryboardRequest, feedback?: string): string {
-  const guidance = sceneCountForDuration(request.durationSec);
+  const guidance = narrationGuidance(request.durationSec);
   const base = [
     `Ide atau skrip: ${request.inputText.trim()}`,
     `Bahasa: ${request.language === "id" ? "Bahasa Indonesia" : "English"}`,
     `Target durasi: ${request.durationSec} detik (durasi final mengikuti panjang audio TTS nyata).`,
     `Rasio: ${request.aspectRatio}`,
     `Tema visual: ${request.style}`,
-    `Jumlah scene: ${guidance.min} sampai ${guidance.max} (target ${guidance.target}).`,
+    `Jumlah scene: ${guidance.min} sampai ${guidance.max} (utamakan ${guidance.target}).`,
+    `Panjang narasi tiap scene: sekitar ${guidance.wordsMin}-${guidance.wordsMax} kata (${guidance.secondsMin}-${guidance.secondsMax} detik ucapan) agar total durasi mendekati ${request.durationSec} detik.`,
     `Buat storyboard JSON yang valid. Jangan menyertakan teks di luar JSON.`,
   ].join("\n");
 

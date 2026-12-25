@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { claimNextJob, resetStaleJobs } from "../lib/jobs/queue";
+import { claimNextJob, failStaleRunningJobs, resetStaleJobs } from "../lib/jobs/queue";
 import { processRenderJob } from "../lib/render/pipeline";
 
 const pollMs = Math.max(500, Number(process.env.WORKER_POLL_MS ?? 1500));
@@ -20,8 +20,15 @@ async function main(): Promise<void> {
     running = false;
   });
 
+  let lastStaleCheck = 0;
   while (running) {
     try {
+      const now = Date.now();
+      if (now - lastStaleCheck >= pollMs) {
+        const stale = await failStaleRunningJobs();
+        if (stale > 0) console.log(`[worker] Failed ${stale} stale running job(s).`);
+        lastStaleCheck = now;
+      }
       const job = await claimNextJob();
       if (!job) {
         await sleep(pollMs);

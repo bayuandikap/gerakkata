@@ -1,0 +1,196 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { getResolution } from "../src/lib/media/resolution";
+import { StoryboardSchema, type Scene, type Storyboard } from "../src/lib/storyboard/schema";
+import { escapeHtml, renderSceneHtml } from "../src/lib/templates/render-html";
+import { renderStoryboardSceneHtml, sceneTemplateVariables } from "../src/lib/templates/scene-html";
+import { THEMES, type ThemeId } from "../src/lib/templates/themes";
+import { TEMPLATE_IDS } from "../src/lib/storyboard/schema";
+
+function exampleStoryboard(): Storyboard {
+  return StoryboardSchema.parse({
+    version: "1",
+    title: "Uji template",
+    language: "id",
+    aspectRatio: "9:16",
+    style: "clean",
+    scenes: [
+      {
+        id: "scene-1",
+        templateId: "title-hook",
+        narration: "Satu ide sederhana bisa jadi cerita yang bergerak hari ini.",
+        onScreenText: { headline: "Ide jadi gerak", subheadline: "Gratis & lokal" },
+        visualParams: { theme: "clean", layout: "center" },
+        sfxCue: "pop",
+      },
+      {
+        id: "scene-2",
+        templateId: "bullet-list",
+        narration: "Ada tiga poin penting yang perlu kamu ingat sebelum mulai.",
+        onScreenText: { headline: "Tiga poin", items: ["Mulai kecil", "Konsisten", "Evaluasi"] },
+        visualParams: { theme: "bold" },
+        sfxCue: "ding",
+      },
+      {
+        id: "scene-3",
+        templateId: "big-number",
+        narration: "Dua puluh enam derajat adalah suhu AC yang lebih hemat.",
+        onScreenText: { headline: "Suhu ideal", number: "26°C", caption: "Lebih hemat" },
+        visualParams: { theme: "calm" },
+        sfxCue: "impact",
+      },
+      {
+        id: "scene-4",
+        templateId: "comparison",
+        narration: "Bandingkan kondisi sebelum dan sesudah kebiasaan baru ini.",
+        onScreenText: {
+          headline: "Sebelum vs Sesudah",
+          leftLabel: "Sebelum",
+          rightLabel: "Sesudah",
+          leftPoints: ["Boros", "Lampu menyala"],
+          rightPoints: ["Hemat", "Lampu mati"],
+        },
+        visualParams: { theme: "clean" },
+        sfxCue: "transition",
+      },
+      {
+        id: "scene-5",
+        templateId: "timeline",
+        narration: "Ikuti urutan tiga langkah berikut secara berurutan.",
+        onScreenText: { headline: "Langkah", steps: ["Siapkan", "Jalankan", "Catat"] },
+        visualParams: { theme: "bold" },
+        sfxCue: "whoosh",
+      },
+      {
+        id: "scene-6",
+        templateId: "quote",
+        narration: "Konsistensi kecil setiap hari jauh lebih kuat dari motivasi sesaat.",
+        onScreenText: { quote: "Kecil tapi konsisten.", author: "GerakKata" },
+        visualParams: { theme: "calm" },
+        sfxCue: "none",
+      },
+      {
+        id: "scene-7",
+        templateId: "outro",
+        narration: "Coba satu langkah hari ini dan bagikan hasilnya ke temanmu.",
+        onScreenText: { headline: "Mulai hari ini", cta: "Coba sekarang" },
+        visualParams: { theme: "clean" },
+        sfxCue: "ding",
+      },
+    ],
+  });
+}
+
+describe("approved templates", () => {
+  const scenes = exampleStoryboard().scenes;
+
+  it("covers all 7 template ids", () => {
+    expect(scenes.map((s) => s.templateId)).toEqual([...TEMPLATE_IDS]);
+  });
+
+  it("renders all 7 templates at test and full 9:16 resolution without leftover placeholders", () => {
+    for (const scene of scenes as Scene[]) {
+      for (const { width, height } of [getResolution("9:16", "test"), getResolution("9:16", "full")]) {
+        const html = renderStoryboardSceneHtml(scene, { width, height, durationSec: 8.5 });
+        expect(html).not.toMatch(/\{\{[A-Z0-9_]+\}\}/);
+        expect(html).toContain(`data-width="${width}"`);
+        expect(html).toContain(`data-height="${height}"`);
+        expect(html).toContain('src="./gsap.min.js"');
+        expect(html).toContain("window.__timelines.main = timeline");
+        expect(html).toContain("bottom: 190px"); // TikTok/Reels safe area
+      }
+    }
+  });
+
+  it("applies each of the 3 themes to background, accent and text", () => {
+    const scene = scenes[0] as Scene;
+    for (const themeId of Object.keys(THEMES) as ThemeId[]) {
+      const theme = THEMES[themeId];
+      const html = renderSceneHtml({
+        templateId: scene.templateId,
+        themeId,
+        headline: "Judul",
+        width: 540,
+        height: 960,
+        durationSec: 5,
+      });
+      expect(html).toContain(`--bg: ${theme.bg}`);
+      expect(html).toContain(`--accent: ${theme.accent}`);
+      expect(html).toContain(`--text: ${theme.text}`);
+    }
+  });
+
+  it("uses the marker classes each template styles (bullet-list, timeline, comparison)", () => {
+    const bulletHtml = renderStoryboardSceneHtml(scenes[1], { width: 540, height: 960, durationSec: 8 });
+    expect(bulletHtml).toContain('<span class="bullet">1</span>');
+    expect(bulletHtml).not.toContain('class="step-num"');
+
+    const comparisonHtml = renderStoryboardSceneHtml(scenes[3], { width: 540, height: 960, durationSec: 8 });
+    expect(comparisonHtml).not.toContain('class="bullet"');
+
+    const timelineHtml = renderStoryboardSceneHtml(scenes[4], { width: 540, height: 960, durationSec: 8 });
+    expect(timelineHtml).toContain('<span class="step-num">1</span>');
+  });
+
+  it("escapes list items and template-specific fields from LLM scenes", () => {
+    const base = scenes[1] as Extract<Scene, { templateId: "bullet-list" }>;
+    const scene: Scene = {
+      ...base,
+      onScreenText: { headline: "<b>Judul</b>", items: ["<img src=x onerror=alert(1)>", "A & B"] },
+    };
+    const vars = sceneTemplateVariables(scene);
+    expect(vars.ITEMS_HTML).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    expect(vars.ITEMS_HTML).toContain("A &amp; B");
+    expect(vars.ITEMS_HTML).not.toContain("<img");
+  });
+
+  it("rejects unknown templates and unfilled placeholders instead of shipping broken HTML", () => {
+    expect(() =>
+      renderSceneHtml({
+        templateId: "not-a-template" as never,
+        themeId: "clean",
+        width: 540,
+        height: 960,
+        durationSec: 5,
+      }),
+    ).toThrow("Unknown template");
+    expect(() =>
+      renderSceneHtml({ templateId: "big-number", themeId: "clean", width: 540, height: 960, durationSec: 5 }),
+    ).toThrow("unfilled placeholders");
+  });
+
+  it("escapes HTML in on-screen text so LLM output cannot inject markup", () => {
+    const html = renderSceneHtml({
+      templateId: "quote",
+      themeId: "clean",
+      width: 540,
+      height: 960,
+      durationSec: 5,
+      variables: { QUOTE: escapeHtml("<script>alert(1)</script>"), AUTHOR: escapeHtml("A & B") },
+    });
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(html).not.toContain("<script>alert(1)</script>");
+    expect(html).toContain("A &amp; B");
+  });
+});
+
+describe("local media assets", () => {
+  it("ships all 5 original SFX files and the ambient music bed", () => {
+    const root = process.cwd();
+    const files = [
+      "assets/music/gerakkata-ambient.mp3",
+      ...["pop", "whoosh", "ding", "impact", "transition"].map((cue) => `assets/sfx/${cue}.mp3`),
+    ];
+    for (const file of files) {
+      expect(fs.statSync(path.join(root, file)).size).toBeGreaterThan(1000);
+    }
+  });
+
+  it("maps test vs full resolution presets", () => {
+    expect(getResolution("9:16", "test")).toEqual({ width: 540, height: 960 });
+    expect(getResolution("9:16", "full")).toEqual({ width: 1080, height: 1920 });
+    expect(getResolution("16:9", "test")).toEqual({ width: 960, height: 540 });
+    expect(getResolution("16:9", "full")).toEqual({ width: 1920, height: 1080 });
+  });
+});

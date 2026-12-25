@@ -98,6 +98,23 @@ export async function resetStaleJobs(db: Db = defaultPrisma) {
   });
 }
 
+/**
+ * Fail abandoned `running` jobs whose progress heartbeat stopped updating.
+ * Called on every worker poll so a job claimed just before a worker died cannot
+ * stay stuck forever even if no restart happens immediately.
+ */
+export async function failStaleRunningJobs(staleAfterMs = 10 * 60 * 1000, db: Db = defaultPrisma) {
+  const cutoff = new Date(Date.now() - staleAfterMs);
+  const stale = await db.renderJob.findMany({
+    where: { status: "running", updatedAt: { lt: cutoff } },
+    select: { id: true },
+  });
+  for (const job of stale) {
+    await failJob(job.id, "Render berhenti tanpa progres; silakan render ulang.", db);
+  }
+  return stale.length;
+}
+
 export async function getJob(jobId: string, db: Db = defaultPrisma) {
   return db.renderJob.findUnique({ where: { id: jobId } });
 }

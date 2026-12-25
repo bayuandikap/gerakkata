@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width={{WIDTH}}, height={{HEIGHT}}" />
+    <title>GerakKata — quote</title>
+    <script src="{{GSAP_SRC}}"></script>
+    <style>
+      :root {
+        --bg: {{BG}};
+        --accent: {{ACCENT}};
+        --text: {{TEXT}};
+        --scale: {{SCALE}};
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: {{WIDTH}}px;
+        height: {{HEIGHT}}px;
+        overflow: hidden;
+        background: var(--bg);
+        font-family: "Noto Sans", "DejaVu Sans", sans-serif;
+        color: var(--text);
+      }
+      #stage { position: relative; width: {{WIDTH}}px; height: {{HEIGHT}}px; overflow: hidden; }
+      #design {
+        position: absolute;
+        left: {{OFFSET_X}}px;
+        top: {{OFFSET_Y}}px;
+        width: 540px;
+        height: 960px;
+        transform: scale(var(--scale));
+        transform-origin: top left;
+      }
+      .quote-mark {
+        position: absolute;
+        left: 34px;
+        top: 120px;
+        font-size: 200px;
+        line-height: 1;
+        font-weight: 900;
+        color: var(--accent);
+        opacity: 0.22;
+      }
+      .safe {
+        position: absolute;
+        left: 44px;
+        right: 44px;
+        top: 96px;
+        bottom: 190px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .quote-text {
+        margin: 0;
+        font-size: 48px;
+        line-height: 1.28;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+      .accent-bar {
+        width: 72px;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--accent);
+        margin: 32px 0 18px;
+        transform-origin: left center;
+      }
+      .author {
+        font-size: 22px;
+        font-weight: 700;
+        color: var(--accent);
+        letter-spacing: 0.04em;
+      }
+      .footer-mark {
+        position: absolute;
+        left: 40px;
+        bottom: 62px;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        opacity: 0.45;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage" data-composition-id="main" data-start="0" data-duration="{{DURATION}}" data-width="{{WIDTH}}" data-height="{{HEIGHT}}" data-fps="30">
+      <div id="design">
+        <div class="quote-mark" id="quote-mark">“</div>
+        <div class="safe">
+          <blockquote class="quote-text" id="quote">{{QUOTE}}</blockquote>
+          <div class="accent-bar" id="accent-bar"></div>
+          <div class="author" id="author">{{AUTHOR}}</div>
+        </div>
+        <div class="footer-mark" id="footer-mark">Ide jadi gerak</div>
+      </div>
+    </div>
+
+    <script>
+      const timeline = gsap.timeline({ paused: true });
+      timeline.fromTo("#quote-mark", { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 0.22, duration: 0.9, ease: "power2.out" }, 0);
+      timeline.fromTo("#quote", { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.75, ease: "power3.out" }, 0.2);
+      timeline.fromTo("#accent-bar", { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "power3.out" }, 0.65);
+      timeline.fromTo("#author", { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: "power3.out" }, 0.8);
+      timeline.fromTo("#footer-mark", { opacity: 0 }, { opacity: 0.45, duration: 0.4 }, 1.15);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines.main = timeline;
+    </script>
+  </body>
+</html>

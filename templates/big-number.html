@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width={{WIDTH}}, height={{HEIGHT}}" />
+    <title>GerakKata — big-number</title>
+    <script src="{{GSAP_SRC}}"></script>
+    <style>
+      :root {
+        --bg: {{BG}};
+        --accent: {{ACCENT}};
+        --text: {{TEXT}};
+        --scale: {{SCALE}};
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: {{WIDTH}}px;
+        height: {{HEIGHT}}px;
+        overflow: hidden;
+        background: var(--bg);
+        font-family: "Noto Sans", "DejaVu Sans", sans-serif;
+        color: var(--text);
+      }
+      #stage { position: relative; width: {{WIDTH}}px; height: {{HEIGHT}}px; overflow: hidden; }
+      #design {
+        position: absolute;
+        left: {{OFFSET_X}}px;
+        top: {{OFFSET_Y}}px;
+        width: 540px;
+        height: 960px;
+        transform: scale(var(--scale));
+        transform-origin: top left;
+      }
+      .ring {
+        position: absolute;
+        width: 520px;
+        height: 520px;
+        left: 10px;
+        top: 180px;
+        border-radius: 999px;
+        border: 2px solid var(--accent);
+        opacity: 0.18;
+      }
+      .ring-inner {
+        position: absolute;
+        width: 380px;
+        height: 380px;
+        left: 80px;
+        top: 250px;
+        border-radius: 999px;
+        background: var(--accent);
+        opacity: 0.10;
+        filter: blur(4px);
+      }
+      .safe {
+        position: absolute;
+        left: 40px;
+        right: 40px;
+        top: 96px;
+        bottom: 190px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+      }
+      h1 {
+        margin: 0;
+        font-size: 36px;
+        line-height: 1.2;
+        font-weight: 700;
+        opacity: 0.9;
+      }
+      .number {
+        margin: 28px 0 16px;
+        font-size: 132px;
+        line-height: 1;
+        font-weight: 900;
+        letter-spacing: -0.05em;
+        color: var(--accent);
+      }
+      .caption {
+        font-size: 26px;
+        line-height: 1.4;
+        font-weight: 600;
+        opacity: 0.86;
+      }
+      .footer-mark {
+        position: absolute;
+        left: 40px;
+        bottom: 62px;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        opacity: 0.45;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage" data-composition-id="main" data-start="0" data-duration="{{DURATION}}" data-width="{{WIDTH}}" data-height="{{HEIGHT}}" data-fps="30">
+      <div id="design">
+        <div class="ring" id="ring"></div>
+        <div class="ring-inner" id="ring-inner"></div>
+        <div class="safe">
+          <h1 id="headline">{{HEADLINE}}</h1>
+          <div class="number" id="number">{{NUMBER}}</div>
+          <div class="caption" id="caption">{{CAPTION}}</div>
+        </div>
+        <div class="footer-mark" id="footer-mark">Ide jadi gerak</div>
+      </div>
+    </div>
+
+    <script>
+      const timeline = gsap.timeline({ paused: true });
+      timeline.fromTo("#ring", { scale: 0.5, opacity: 0 }, { scale: 1, opacity: 0.18, duration: 1.1, ease: "power2.out" }, 0);
+      timeline.fromTo("#ring-inner", { scale: 0.4, opacity: 0 }, { scale: 1.1, opacity: 0.10, duration: 1.2, ease: "power2.out" }, 0.1);
+      timeline.fromTo("#headline", { y: 24, opacity: 0 }, { y: 0, opacity: 0.9, duration: 0.55, ease: "power3.out" }, 0.15);
+      timeline.fromTo("#number", { scale: 0.6, y: 30, opacity: 0 }, { scale: 1, y: 0, opacity: 1, duration: 0.75, ease: "back.out(1.5)" }, 0.35);
+      timeline.fromTo("#caption", { y: 20, opacity: 0 }, { y: 0, opacity: 0.86, duration: 0.55, ease: "power3.out" }, 0.75);
+      timeline.fromTo("#footer-mark", { opacity: 0 }, { opacity: 0.45, duration: 0.4 }, 1.1);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines.main = timeline;
+    </script>
+  </body>
+</html>

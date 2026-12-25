@@ -14,8 +14,16 @@ GSAP is loaded from `node_modules/gsap/dist/gsap.min.js` (Standard "No Charge" G
 | --- | --- | --- | --- |
 | `music/gerakkata-ambient.mp3` | Synthesized locally with FFmpeg `aevalsrc` (220 / 277.18 / 329.63 / 440 Hz ambient pad, 60 s) | GerakKata project | CC0-1.0 (public domain dedication) |
 
-## SFX
-No bundled third-party SFX files yet. M5 will add generated/original effects with entries here.
+## SFX (original, generated locally with FFmpeg)
+| File | Source | Author | License |
+| --- | --- | --- | --- |
+| `sfx/pop.mp3` | FFmpeg `aevalsrc` pitch-dropping sine burst (0.26 s) | GerakKata project | CC0-1.0 |
+| `sfx/ding.mp3` | FFmpeg `aevalsrc` 880/1320 Hz bell decay (0.73 s) | GerakKata project | CC0-1.0 |
+| `sfx/impact.mp3` | FFmpeg `aevalsrc` low sine sweep decay (0.55 s) | GerakKata project | CC0-1.0 |
+| `sfx/whoosh.mp3` | FFmpeg `anoisesrc` + band-pass + sine envelope (0.62 s) | GerakKata project | CC0-1.0 |
+| `sfx/transition.mp3` | FFmpeg `aevalsrc` rising tone + sine envelope (0.73 s) | GerakKata project | CC0-1.0 |
+
+No third-party music or SFX files are bundled.
 
 ## Runtime libraries with notable licenses
 | Package | Version | License | Note |

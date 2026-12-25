@@ -15,14 +15,18 @@ export async function synthesizeWithFallback(
   preferred: TTSProviderName = "edge-tts",
 ): Promise<TTSResult> {
   if (preferred === "piper") return new PiperTTSProvider().synthesize(request);
-  try {
-    return await new EdgeTTSProvider().synthesize(request);
-  } catch (error) {
-    if (preferred === "auto" && process.env.PIPER_BIN && process.env.PIPER_MODEL) {
-      return new PiperTTSProvider().synthesize(request);
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await new EdgeTTSProvider().synthesize(request);
+    } catch (error) {
+      lastError = error;
     }
-    throw error;
   }
+  if (preferred === "auto" && process.env.PIPER_BIN && process.env.PIPER_MODEL) {
+    return new PiperTTSProvider().synthesize(request);
+  }
+  throw lastError;
 }
 
 export type { TTSProvider, TTSRequest, TTSResult } from "./provider";

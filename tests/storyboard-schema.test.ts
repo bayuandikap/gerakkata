@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { LLMProvider } from "../src/lib/llm/provider";
 import type { StoryboardRequest } from "../src/lib/storyboard/prompt";
-import { extractJson, generateStoryboard, validateStoryboardJson } from "../src/lib/storyboard/service";
+import { buildUserPrompt, narrationGuidance } from "../src/lib/storyboard/prompt";
+import { estimateStoryboardDurationSec, extractJson, generateStoryboard, validateStoryboardJson } from "../src/lib/storyboard/service";
 import { SceneSchema, StoryboardSchema, type Storyboard } from "../src/lib/storyboard/schema";
 
 const REQUEST: StoryboardRequest = {
@@ -23,7 +24,7 @@ function validStoryboard(): Storyboard {
       {
         id: "scene-1",
         templateId: "title-hook",
-        narration: "Listrik boros? Mulai dari kebiasaan kecil di rumah.",
+        narration: "Listrik di rumah sering boros tanpa disadari. Mulai dari kebiasaan kecil berikut agar tagihan bulanan lebih hemat.",
         onScreenText: { headline: "Hemat listrik mulai dari sini", subheadline: "5 langkah praktis" },
         visualParams: { theme: "clean", layout: "center" },
         sfxCue: "pop",
@@ -31,7 +32,7 @@ function validStoryboard(): Storyboard {
       {
         id: "scene-2",
         templateId: "bullet-list",
-        narration: "Matikan lampu yang tidak dipakai dan cabut charger yang menggantung.",
+        narration: "Matikan lampu yang tidak dipakai, cabut charger yang menggantung, dan gunakan timer untuk alat elektronik boros di rumah.",
         onScreenText: {
           headline: "Kebiasaan sederhana",
           items: ["Matikan lampu", "Cabut charger", "Gunakan timer"],
@@ -42,7 +43,7 @@ function validStoryboard(): Storyboard {
       {
         id: "scene-3",
         templateId: "big-number",
-        narration: "AC dengan suhu dua puluh enam derajat bisa menghemat banyak energi.",
+        narration: "Atur suhu AC di angka dua puluh enam derajat. Setiap satu derajat lebih hangat bisa menghemat energi cukup banyak.",
         onScreenText: { headline: "Suhu ideal AC", number: "26°C", caption: "Lebih hemat" },
         visualParams: { theme: "clean" },
         sfxCue: "ding",
@@ -50,7 +51,7 @@ function validStoryboard(): Storyboard {
       {
         id: "scene-4",
         templateId: "comparison",
-        narration: "Bandingkan pemakaian sebelum dan sesudah mengubah kebiasaan.",
+        narration: "Bandingkan pemakaian listrik sebelum dan sesudah mengubah kebiasaan. Selisih tagihan biasanya langsung terlihat pada bulan berikutnya.",
         onScreenText: {
           headline: "Sebelum vs Sesudah",
           leftLabel: "Sebelum",
@@ -64,7 +65,7 @@ function validStoryboard(): Storyboard {
       {
         id: "scene-5",
         templateId: "timeline",
-        narration: "Ikuti langkah ini secara berurutan setiap hari.",
+        narration: "Ikuti urutan langkah ini secara berurutan setiap hari: cek alat yang menyala, matikan yang tidak perlu, lalu catat hasilnya.",
         onScreenText: { headline: "Langkah harian", steps: ["Cek", "Matikan", "Catat"] },
         visualParams: { theme: "clean" },
         sfxCue: "whoosh",
@@ -72,7 +73,7 @@ function validStoryboard(): Storyboard {
       {
         id: "scene-6",
         templateId: "quote",
-        narration: "Hemat energi bukan berarti kurang nyaman, cuma lebih bijak.",
+        narration: "Hemat energi bukan berarti kurang nyaman. Justru dengan kebiasaan bijak, rumah tetap sejuk dan biaya listrik lebih terkendali.",
         onScreenText: { quote: "Hemat energi, tetap nyaman.", author: "GerakKata" },
         visualParams: { theme: "clean" },
         sfxCue: "none",
@@ -80,7 +81,7 @@ function validStoryboard(): Storyboard {
       {
         id: "scene-7",
         templateId: "outro",
-        narration: "Coba satu langkah hari ini, lalu lihat tagihan bulan depan.",
+        narration: "Coba satu langkah hemat energi hari ini, lalu lihat perubahan tagihan listrik bulan depan dan bagikan hasilnya.",
         onScreenText: { headline: "Mulai hari ini", cta: "Coba satu kebiasaan baru" },
         visualParams: { theme: "clean" },
         sfxCue: "impact",
@@ -170,12 +171,51 @@ describe("generateStoryboard retry", () => {
     expect(calls).toHaveLength(3);
   });
 
+  it("estimates about 60 seconds for the 7-scene fixture", () => {
+    const seconds = estimateStoryboardDurationSec(validStoryboard());
+    expect(seconds).toBeGreaterThan(54);
+    expect(seconds).toBeLessThan(66);
+  });
+
+  it("retries with duration feedback when narration runtime is far from the target", async () => {
+    const short = validStoryboard();
+    for (const scene of short.scenes) {
+      scene.narration = scene.narration.split(" ").slice(0, 6).join(" ");
+    }
+    const { provider, calls } = stubProvider([JSON.stringify(short), JSON.stringify(validStoryboard())]);
+    const result = await generateStoryboard(REQUEST, { provider, maxAttempts: 3 });
+    expect(result.attempts).toBe(2);
+    expect(calls[1]).toContain("Estimated narration duration");
+    expect(calls[1]).toContain("15-19 words");
+  });
+
   it("aligns top-level metadata with request settings", async () => {
     const board = validStoryboard();
     board.style = "bold";
     const { provider } = stubProvider([JSON.stringify(board)]);
     const result = await generateStoryboard(REQUEST, { provider });
     expect(result.storyboard.style).toBe("clean");
+  });
+});
+
+describe("buildUserPrompt duration guidance", () => {
+  it("scales narration length with the requested duration", () => {
+    const short = narrationGuidance(30);
+    const medium = narrationGuidance(60);
+    const long = narrationGuidance(90);
+    expect(short.target).toBeLessThan(medium.target);
+    expect(medium.target).toBeLessThan(long.target);
+    expect(medium.wordsMax).toBeGreaterThanOrEqual(medium.wordsMin + 3);
+    // 60 s across 7 scenes at ~2 words/sec: around 15-19 words per scene.
+    expect(medium.wordsMin).toBe(15);
+    expect(medium.wordsMax).toBe(19);
+  });
+
+  it("includes scene count and word budget in the user prompt", () => {
+    const prompt = buildUserPrompt({ ...REQUEST, durationSec: 60 });
+    expect(prompt).toContain("60 detik");
+    expect(prompt).toContain("6 sampai 9");
+    expect(prompt).toContain("15-19 kata");
   });
 });
 

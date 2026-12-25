@@ -10,6 +10,7 @@ import {
   completeJob,
   enqueueRenderJob,
   failJob,
+  failStaleRunningJobs,
   resetStaleJobs,
   updateJobProgress,
 } from "../src/lib/jobs/queue";
@@ -99,5 +100,20 @@ describe("SQLite render job queue", () => {
     const failed = await db.renderJob.findUniqueOrThrow({ where: { id: second.id } });
     expect(failed.error).toBe("TTS gagal");
     expect((await db.project.findUniqueOrThrow({ where: { id: project.id } })).status).toBe("failed");
+  });
+
+  it("fails abandoned running jobs after a stale timeout", async () => {
+    const project = await createProject();
+    const job = await enqueueRenderJob(project.id, db);
+    await claimNextJob(db);
+    await db.renderJob.update({
+      where: { id: job.id },
+      data: { updatedAt: new Date(Date.now() - 11 * 60 * 1000) },
+    });
+    const count = await failStaleRunningJobs(10 * 60 * 1000, db);
+    expect(count).toBe(1);
+    const failed = await db.renderJob.findUniqueOrThrow({ where: { id: job.id } });
+    expect(failed.status).toBe("failed");
+    expect(failed.error).toContain("berhenti tanpa progres");
   });
 });

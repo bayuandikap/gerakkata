@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import type { LLMProvider } from "../llm/provider";
-import type { StoryboardRequest } from "./prompt";
+import { narrationGuidance, type StoryboardRequest } from "./prompt";
 import { StoryboardSchema, type Storyboard } from "./schema";
 
 export interface GenerateStoryboardOptions {
@@ -27,9 +27,21 @@ export function formatZodIssues(error: z.ZodError): string {
     .join("; ");
 }
 
+/** Approximate spoken runtime: edge-tts Indonesian at +0% is roughly 2 words/sec. */
+export function estimateStoryboardDurationSec(storyboard: Pick<Storyboard, "scenes">): number {
+  const GAP_SEC = 0.18;
+  let seconds = 0;
+  for (const scene of storyboard.scenes) {
+    const words = scene.narration.trim().split(/\s+/).filter(Boolean).length;
+    seconds += Math.max(1.5, words / 2) + GAP_SEC;
+  }
+  return Math.max(0, seconds - GAP_SEC);
+}
+
 /**
- * Call the LLM provider and validate its output with Zod. On invalid JSON or
- * schema failure, send the concrete validation issues back as feedback and retry.
+ * Call the LLM provider and validate its output with Zod. On invalid JSON,
+ * schema failure, or narration far from the requested runtime, send concrete
+ * feedback back to the provider and retry.
  */
 export async function generateStoryboard(
   request: StoryboardRequest,
@@ -64,6 +76,18 @@ export async function generateStoryboard(
       aspectRatio: request.aspectRatio,
       style: request.style,
     };
+
+    const estimatedSec = estimateStoryboardDurationSec(storyboard);
+    const toleranceSec = request.durationSec * 0.1;
+    if (Math.abs(estimatedSec - request.durationSec) > toleranceSec) {
+      const guidance = narrationGuidance(request.durationSec);
+      lastError = `Estimated narration duration is ${estimatedSec.toFixed(1)}s, target is ${request.durationSec}s (±10%)`;
+      feedback =
+        `${lastError}. Rewrite the narration so each scene has about ${guidance.wordsMin}-${guidance.wordsMax} words ` +
+        `and use around ${guidance.target} scenes (${guidance.min}-${guidance.max}), keeping all on-screen text short. ` +
+        `Return the complete corrected JSON object again.`;
+      continue;
+    }
     return { storyboard, attempts: attempt };
   }
 
