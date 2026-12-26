@@ -6,6 +6,7 @@ import { DEFAULT_MUSIC_VOLUME, DEFAULT_SFX_VOLUME } from "../lib/media/audio-set
 import {
   TEMPLATE_FIELDS,
   buildScenePayload,
+  duplicateEditableScene,
   isDraftDirty,
   listValue,
   newScene,
@@ -342,6 +343,15 @@ export default function GerakKataApp() {
         return { ...scene, onScreenText: { ...scene.onScreenText, [field.key]: next } };
       }),
     );
+  }
+
+  function duplicateSceneAt(index: number) {
+    setEditable((prev) => {
+      if (prev.length >= 12 || !prev[index]) return prev;
+      const next = [...prev];
+      next.splice(index + 1, 0, duplicateEditableScene(prev[index]));
+      return next;
+    });
   }
 
   function moveScene(index: number, delta: -1 | 1) {
@@ -961,6 +971,16 @@ export default function GerakKataApp() {
                             className="rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:border-sky-400 disabled:opacity-30"
                           >
                             ↓
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => duplicateSceneAt(index)}
+                            disabled={editLocked || editable.length >= 12}
+                            title="Duplikat scene"
+                            aria-label={`Duplikat scene ${index + 1}`}
+                            className="rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:border-sky-400 disabled:opacity-30"
+                          >
+                            Duplikat
                           </button>
                           <button
                             type="button"

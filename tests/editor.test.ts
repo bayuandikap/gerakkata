@@ -4,6 +4,7 @@ import {
   TEMPLATE_DEFAULT_TEXT,
   TEMPLATE_FIELDS,
   buildScenePayload,
+  duplicateEditableScene,
   cloneRecord,
   isDraftDirty,
   newScene,
@@ -126,6 +127,24 @@ describe("editor draft helpers", () => {
     expect(stableStringify({ b: 1, a: { d: 2, c: 3 } })).toBe(
       stableStringify({ a: { c: 3, d: 2 }, b: 1 }),
     );
+  });
+
+  it("deep-copies a scene for duplication without sharing editable state", () => {
+    const project = projectFixture();
+    const editable = toEditableScenes(project);
+    const source = editable[0];
+    const copy = duplicateEditableScene(source);
+    expect(copy.key).not.toBe(source.key);
+    expect(copy.templateId).toBe(source.templateId);
+    expect(copy.narration).toBe(source.narration);
+    expect(copy.onScreenText).toEqual(source.onScreenText);
+    expect(copy.visualParams).toEqual(source.visualParams);
+    expect(copy.sfxCue).toBe(source.sfxCue);
+    copy.onScreenText.headline = "Judul salinan";
+    (copy.onScreenText.items as string[] | undefined)?.push?.("Poin tambahan");
+    expect(source.onScreenText).not.toEqual(copy.onScreenText);
+    const payload = buildScenePayload([source, copy, editable[1]], project.style);
+    expect(payload.map((scene) => scene.id)).toEqual(["scene-1", "scene-2", "scene-3"]);
   });
 
   it("marks style, aspect ratio, and voice changes dirty and clean again when restored", () => {

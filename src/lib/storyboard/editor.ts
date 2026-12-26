@@ -112,6 +112,16 @@ export function newScene(theme: string): EditableScene {
   };
 }
 
+/** Deep-copy one draft scene so it can be inserted next to the original. */
+export function duplicateEditableScene(scene: EditableScene): EditableScene {
+  return {
+    ...scene,
+    key: `copy-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    onScreenText: cloneRecord(scene.onScreenText),
+    visualParams: cloneRecord(scene.visualParams),
+  };
+}
+
 export function switchSceneTemplate(scene: EditableScene, templateId: string, theme: string): EditableScene {
   if (templateId === scene.templateId) return scene;
   const nextText = cloneRecord(TEMPLATE_DEFAULT_TEXT[templateId] ?? {});

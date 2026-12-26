@@ -2,7 +2,7 @@
 
 Pembuat video motion-graphics bernarasi dari satu kalimat atau skrip. Gratis, self-hosted, tanpa layanan berbayar. Antarmuka Bahasa Indonesia.
 
-> **Status: Milestone 14** — 7 template HTML/CSS/GSAP untuk 9:16 dan 16:9, 3 tema, SFX/musik lokal original, editor storyboard terstruktur per template dengan pratinjau langsung, pengaman perubahan belum disimpan, urutan scene, pengaturan rasio/tema/suara/volume musik & SFX per proyek, ekspor/impor storyboard JSON dengan validasi, render otomatis menyimpan draf, antrean SQLite + worker terpisah, render MP4 9:16/16:9 dengan pilihan kualitas per render (Uji cepat/Full HD), kelola render (batalkan, riwayat, hapus proyek + MP4), pencarian proyek, duplikat proyek untuk variasi, dan subtitle yang menyesuaikan orientasi.
+> **Status: Milestone 15** — 7 template HTML/CSS/GSAP untuk 9:16 dan 16:9, 3 tema, SFX/musik lokal original, editor storyboard terstruktur per template dengan pratinjau langsung, pengaman perubahan belum disimpan, urutan & duplikat scene, pengaturan rasio/tema/suara/volume musik & SFX per proyek, ekspor/impor storyboard JSON dengan validasi, render otomatis menyimpan draf, antrean SQLite + worker terpisah, render MP4 9:16/16:9 dengan pilihan kualitas per render (Uji cepat/Full HD), kelola render (batalkan, riwayat, hapus proyek + MP4), pencarian proyek, duplikat proyek untuk variasi, dan subtitle yang menyesuaikan orientasi.
 
 ## Prasyarat
 - Google Cloud Shell (Node.js >= 22.19, `npm`, akses `sudo` untuk `apt-get`)
@@ -61,6 +61,8 @@ Alur UI: buka **Web Preview port 8080** → masukkan ide → **Buat storyboard**
 Kualitas render dipilih per render di bagian **3. Render & pratinjau**: **Uji cepat** (540x960 / 960x540, default) untuk mengecek storyboard, atau **Full HD** (1080x1920 / 1920x1080) untuk output akhir. Pilihan kualitas tersimpan di setiap job dan ditampilkan di riwayat render. Nilai `RENDER_QUALITY` di `.env` hanya menjadi default bila kualitas tidak dikirim. Semua template punya tata letak khusus lanskap 16:9 (grid desain 960x540) selain potret 9:16 (540x960), dan subtitle menyesuaikan ukuran serta margin bawah untuk masing-masing orientasi. HyperFrames memakai tier `draft` untuk `test` dan `delivery` untuk `full`. Musik latar (`assets/music/gerakkata-ambient.mp3`) dan 5 SFX (`assets/sfx/{pop,whoosh,ding,impact,transition}.mp3`) dibuat lokal dengan FFmpeg (CC0, lihat `assets/LICENSES.md`).
 
 Daftar proyek punya kolom **Cari judul atau ide...** untuk mencari proyek lama, dan tombol **Duplikat proyek** menyalin storyboard tersimpan menjadi draf baru tanpa riwayat render—praktis untuk membuat variasi tanpa mengubah proyek asli. Jika ada suntingan yang belum disimpan, aplikasi meminta konfirmasi karena duplikat diambil dari versi tersimpan.
+
+Setiap kartu scene punya tombol **Duplikat** untuk menyalin scene tepat di bawah aslinya—termasuk template, narasi, teks layar, efek suara, dan parameter visual—sebagai salinan mandiri yang bisa disunting terpisah. Batas maksimal tetap 12 scene.
 
 Storyboard juga bisa dipindahkan lewat JSON: tombol **Ekspor JSON** di editor mengunduh versi tersimpan proyek (judul, ide, pengaturan, volume, dan seluruh scene), sedangkan **Impor JSON** di daftar proyek memvalidasi berkas dengan Zod lalu membuat proyek draf baru tanpa riwayat render. Impor menolak berkas rusak, format/versi yang tidak dikenal, atau data di luar batas aman; bila ada suntingan belum disimpan, aplikasi meminta konfirmasi sebelum mengekspor versi tersimpan atau beralih ke hasil impor.
 
