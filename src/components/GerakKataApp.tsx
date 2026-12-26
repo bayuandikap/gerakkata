@@ -57,6 +57,16 @@ const PROJECT_STATUS_LABELS: Record<string, string> = {
   done: "Selesai",
   failed: "Gagal",
 };
+const QUALITY_LABELS: Record<string, string> = {
+  test: "Uji cepat",
+  full: "Full HD",
+};
+
+function resolutionFor(aspectRatio: string, quality: string): string {
+  const landscape = aspectRatio === "16:9";
+  if (quality === "full") return landscape ? "1920×1080" : "1080×1920";
+  return landscape ? "960×540" : "540×960";
+}
 
 interface FormState {
   inputText: string;
@@ -113,6 +123,7 @@ export default function GerakKataApp() {
     voice: "id-ID-GadisNeural",
   });
   const [busy, setBusy] = useState<"create" | "save" | "render" | "cancel" | "delete" | null>(null);
+  const [renderQuality, setRenderQuality] = useState<"test" | "full">("test");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [health, setHealth] = useState<{ queued: number; running: number } | null>(null);
@@ -342,6 +353,7 @@ export default function GerakKataApp() {
       }
       const data = await apiFetch<{ job: JobDto }>(`/api/projects/${active.id}/render`, {
         method: "POST",
+        body: JSON.stringify({ quality: renderQuality }),
       });
       setActive((prev) => (prev ? withJob(prev, data.job) : prev));
       setNotice(
@@ -804,21 +816,50 @@ export default function GerakKataApp() {
                       Durasi final mengikuti panjang narasi TTS nyata; subtitle mengikuti kata yang dibacakan.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleRender}
-                    disabled={isBusy || renderActive}
-                    className="rounded-lg bg-emerald-400 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-300 disabled:opacity-50"
-                  >
-                    {busy === "render" ? "Memasukkan antrean..." : "Render video"}
-                  </button>
+                  <div className="flex flex-wrap items-end gap-3">
+                    <label className="block text-xs text-slate-300">
+                      <span className="font-semibold">Kualitas render</span>
+                      <select
+                        value={renderQuality}
+                        onChange={(e) => setRenderQuality(e.target.value as "test" | "full")}
+                        disabled={isBusy || renderActive}
+                        className="mt-1 block rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-sm text-slate-100 disabled:opacity-50"
+                      >
+                        <option value="test">
+                          Uji cepat ({resolutionFor(active.aspectRatio, "test")})
+                        </option>
+                        <option value="full">
+                          Full HD ({resolutionFor(active.aspectRatio, "full")})
+                        </option>
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleRender}
+                      disabled={isBusy || renderActive}
+                      className="rounded-lg bg-emerald-400 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-300 disabled:opacity-50"
+                    >
+                      {busy === "render" ? "Memasukkan antrean..." : "Render video"}
+                    </button>
+                  </div>
                 </div>
+
+                {renderQuality === "full" && (
+                  <p className="mt-3 text-xs text-amber-200/80">
+                    Render Full HD memakan waktu lebih lama. Gunakan untuk hasil akhir setelah storyboard
+                    selesai dicek dengan Uji cepat.
+                  </p>
+                )}
 
                 {activeJob && (
                   <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/70 p-4">
                     <div className="flex items-center justify-between gap-3 text-sm">
                       <span className="font-semibold">{STAGE_LABELS[activeJob.stage] ?? activeJob.stage}</span>
                       <div className="flex items-center gap-3">
+                        <span className="text-xs text-slate-400">
+                          {QUALITY_LABELS[activeJob.quality] ?? activeJob.quality} ·{" "}
+                          {resolutionFor(active.aspectRatio, activeJob.quality)}
+                        </span>
                         {renderActive && (
                           <button
                             type="button"
@@ -889,7 +930,8 @@ export default function GerakKataApp() {
                           className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-xs"
                         >
                           <span className="text-slate-300">
-                            {formatJobTime(job.createdAt)} · {STAGE_LABELS[job.stage] ?? job.stage}
+                            {formatJobTime(job.createdAt)} · {QUALITY_LABELS[job.quality] ?? job.quality} ·{" "}
+                            {STAGE_LABELS[job.stage] ?? job.stage}
                             {job.status === "failed" || job.status === "canceled" ? ` · ${job.error ?? ""}` : ""}
                           </span>
                           {job.status === "done" && job.videoUrl ? (

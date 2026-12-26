@@ -76,8 +76,6 @@ function parseArgs(argv: string[]): CliArgs {
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   fs.mkdirSync(path.join(process.cwd(), "storage", "storyboards"), { recursive: true });
-  // renderComposition() reads this at call time to pick the HyperFrames quality tier.
-  process.env.RENDER_QUALITY = args.quality;
 
   let storyboard: Storyboard;
   let inputText = args.idea;
@@ -116,7 +114,7 @@ async function main(): Promise<void> {
     storyboard,
     args.voice,
   );
-  const job = await enqueueRenderJob(created.id);
+  const job = await enqueueRenderJob(created.id, { quality: args.quality });
   await prisma.renderJob.update({
     where: { id: job.id },
     data: { status: "running", stage: "tts", progress: 5, startedAt: new Date() },

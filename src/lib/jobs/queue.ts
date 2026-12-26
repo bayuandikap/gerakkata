@@ -1,5 +1,6 @@
 import type { PrismaClient } from "../../../generated/prisma/client";
 import { prisma as defaultPrisma } from "../db";
+import { normalizeRenderQuality, type RenderQuality } from "../media/resolution";
 
 export type JobStatus = "queued" | "running" | "done" | "failed" | "canceled";
 export type JobStage = "queued" | "tts" | "render_scenes" | "compose" | "finalize" | "done" | "failed" | "canceled";
@@ -15,12 +16,17 @@ export class JobCanceledError extends Error {
 }
 
 /** Put a new render job at the back of the SQLite queue. */
-export async function enqueueRenderJob(projectId: string, db: Db = defaultPrisma) {
+export async function enqueueRenderJob(
+  projectId: string,
+  options: { quality?: RenderQuality } = {},
+  db: Db = defaultPrisma,
+) {
   const project = await db.project.findUnique({ where: { id: projectId } });
   if (!project) throw new Error(`Project not found: ${projectId}`);
+  const quality = normalizeRenderQuality(options.quality);
   return db.$transaction(async (tx) => {
     const job = await tx.renderJob.create({
-      data: { projectId, status: "queued", stage: "queued", progress: 0 },
+      data: { projectId, status: "queued", stage: "queued", progress: 0, quality },
     });
     await tx.project.update({ where: { id: projectId }, data: { status: "rendering" } });
     return job;

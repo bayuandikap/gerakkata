@@ -54,6 +54,7 @@ model RenderJob {
   status     String    @default("queued")
   stage      String    @default("queued")
   progress   Int       @default(0)
+  quality    String    @default("test")
   error      String?
   outputPath String?
   logs       Json?

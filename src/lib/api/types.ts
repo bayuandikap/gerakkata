@@ -15,6 +15,7 @@ export interface JobDto {
   status: string;
   stage: string;
   progress: number;
+  quality: "test" | "full";
   error: string | null;
   outputPath: string | null;
   logs: unknown;

@@ -5,7 +5,7 @@ import type { PrismaClient } from "../../../generated/prisma/client";
 import { prisma as defaultPrisma } from "../db";
 import { assertJobRunning, completeJob, failJob, JobCanceledError, updateJobProgress } from "../jobs/queue";
 import { burnSubtitles, concatVideos, createGapVideo, mixAudio, type SfxTrack } from "../media/ffmpeg";
-import { getResolution } from "../media/resolution";
+import { getResolution, normalizeRenderQuality } from "../media/resolution";
 import { generateWordHighlightAss } from "../media/subtitles";
 import { buildSceneTimeline, buildWordTimeline, type WordTiming } from "../media/timing";
 import { renderComposition } from "../templates/render-html";
@@ -52,14 +52,19 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
 
   try {
     const storyboard = storyboardFromDb(project, project.scenes);
-    const { width, height } = getResolution(project.aspectRatio);
+    const quality = normalizeRenderQuality(job.quality);
+    const { width, height } = getResolution(project.aspectRatio, quality);
     const theme = getTheme(project.style);
     workDir = path.join(TEMP_ROOT, "jobs", jobId);
     fs.rmSync(workDir, { recursive: true, force: true });
     fs.mkdirSync(workDir, { recursive: true });
 
     const provider = (process.env.TTS_PROVIDER ?? "auto") as TTSProviderName;
-    await log("tts", 8, `Memulai TTS (${provider}) untuk ${storyboard.scenes.length} scene di ${width}x${height}...`);
+    await log(
+      "tts",
+      8,
+      `Memulai TTS (${provider}) untuk ${storyboard.scenes.length} scene di ${width}x${height} (${quality === "full" ? "Full HD" : "uji cepat"})...`,
+    );
 
     const synthesized: Array<{
       audioPath: string;
@@ -141,6 +146,7 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
         width,
         height,
         durationSec: (timing.durationMs + 60) / 1000,
+        quality,
       });
       segments.push(segmentPath);
       if (i < storyboard.scenes.length - 1) {

@@ -1,10 +1,5 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { PrismaClient } from "../generated/prisma/client";
+import type { PrismaClient } from "../generated/prisma/client";
 import {
   cancelJob,
   claimNextJob,
@@ -16,13 +11,9 @@ import {
   resetStaleJobs,
   updateJobProgress,
 } from "../src/lib/jobs/queue";
+import { createTestDb, type TestDb } from "./helpers/test-db";
 
-const MIGRATION = fs.readFileSync(
-  path.join(process.cwd(), "prisma", "migrations", "20261225150947_init", "migration.sql"),
-  "utf8",
-);
-
-let tempDir: string;
+let testDb: TestDb;
 let db: PrismaClient;
 
 async function createProject(title = "Uji antrean") {
@@ -39,25 +30,20 @@ async function createProject(title = "Uji antrean") {
 }
 
 beforeEach(() => {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "gerakkata-queue-"));
-  const file = path.join(tempDir, "test.db");
-  const sqlite = new DatabaseSync(file);
-  sqlite.exec(MIGRATION);
-  sqlite.close();
-  db = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: `file:${file}` }) });
+  testDb = createTestDb("gerakkata-queue-");
+  db = testDb.db;
 });
 
 afterEach(async () => {
-  await db.$disconnect();
-  fs.rmSync(tempDir, { recursive: true, force: true });
+  await testDb.cleanup();
 });
 
 describe("SQLite render job queue", () => {
   it("enqueues jobs FIFO and atomically claims them one at a time", async () => {
     const project = await createProject();
-    const first = await enqueueRenderJob(project.id, db);
+    const first = await enqueueRenderJob(project.id, {}, db);
     expect((await db.project.findUniqueOrThrow({ where: { id: project.id } })).status).toBe("rendering");
-    await enqueueRenderJob(project.id, db);
+    await enqueueRenderJob(project.id, {}, db);
 
     const claimed = await claimNextJob(db);
     expect(claimed?.id).toBe(first.id);
@@ -69,9 +55,22 @@ describe("SQLite render job queue", () => {
     expect(await claimNextJob(db)).toBeNull();
   });
 
+  it("persists the requested render quality on queued jobs", async () => {
+    const project = await createProject();
+    const testJob = await enqueueRenderJob(project.id, { quality: "test" }, db);
+    const fullJob = await enqueueRenderJob(project.id, { quality: "full" }, db);
+    expect(testJob.quality).toBe("test");
+    expect(fullJob.quality).toBe("full");
+    const claimed = await claimNextJob(db);
+    expect(claimed?.id).toBe(testJob.id);
+    expect(claimed?.quality).toBe("test");
+    const stored = await db.renderJob.findUniqueOrThrow({ where: { id: fullJob.id } });
+    expect(stored.quality).toBe("full");
+  });
+
   it("updates progress, logs, and marks project done on completion", async () => {
     const project = await createProject();
-    await enqueueRenderJob(project.id, db);
+    await enqueueRenderJob(project.id, {}, db);
     const claimed = await claimNextJob(db);
     if (!claimed) throw new Error("Expected a claimed job");
 
@@ -91,7 +90,7 @@ describe("SQLite render job queue", () => {
 
   it("records failures and resets stale running jobs on worker restart", async () => {
     const project = await createProject();
-    const job = await enqueueRenderJob(project.id, db);
+    const job = await enqueueRenderJob(project.id, {}, db);
     await claimNextJob(db);
     const reset = await resetStaleJobs(db);
     expect(reset.count).toBe(1);
@@ -100,7 +99,7 @@ describe("SQLite render job queue", () => {
     expect(stale.error).toContain("Worker restarted");
     expect((await db.project.findUniqueOrThrow({ where: { id: project.id } })).status).toBe("failed");
 
-    const second = await enqueueRenderJob(project.id, db);
+    const second = await enqueueRenderJob(project.id, {}, db);
     await failJob(second.id, "TTS gagal", db);
     const failed = await db.renderJob.findUniqueOrThrow({ where: { id: second.id } });
     expect(failed.error).toBe("TTS gagal");
@@ -109,7 +108,7 @@ describe("SQLite render job queue", () => {
 
   it("fails abandoned running jobs after a stale timeout", async () => {
     const project = await createProject();
-    const job = await enqueueRenderJob(project.id, db);
+    const job = await enqueueRenderJob(project.id, {}, db);
     await claimNextJob(db);
     await db.renderJob.update({
       where: { id: job.id },
@@ -124,7 +123,7 @@ describe("SQLite render job queue", () => {
 
   it("cancels a queued job immediately and removes it from the queue", async () => {
     const project = await createProject();
-    const job = await enqueueRenderJob(project.id, db);
+    const job = await enqueueRenderJob(project.id, {}, db);
     const result = await cancelJob(job.id, db);
     expect(result?.canceled).toBe(true);
     expect(result?.job.status).toBe("canceled");
@@ -136,7 +135,7 @@ describe("SQLite render job queue", () => {
 
   it("cancels a running job and blocks further progress, completion, or failure", async () => {
     const project = await createProject();
-    const job = await enqueueRenderJob(project.id, db);
+    const job = await enqueueRenderJob(project.id, {}, db);
     await claimNextJob(db);
     const result = await cancelJob(job.id, db);
     expect(result?.canceled).toBe(true);
@@ -156,7 +155,7 @@ describe("SQLite render job queue", () => {
 
   it("refuses to cancel a finished job", async () => {
     const project = await createProject();
-    const job = await enqueueRenderJob(project.id, db);
+    const job = await enqueueRenderJob(project.id, {}, db);
     await claimNextJob(db);
     await completeJob(job.id, "done.mp4", db);
     const result = await cancelJob(job.id, db);

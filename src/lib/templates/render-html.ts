@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { normalizeRenderQuality, type RenderQuality } from "../media/resolution";
 import { TEMPLATE_IDS, type TemplateId } from "../storyboard/schema";
 import { getTheme } from "./themes";
 
@@ -25,6 +26,8 @@ export interface RenderCompositionOptions {
   width: number;
   height: number;
   durationSec: number;
+  /** Per-job quality preset; falls back to RENDER_QUALITY for older callers. */
+  quality?: RenderQuality;
 }
 
 export function escapeHtml(value: string): string {
@@ -142,7 +145,7 @@ export function renderComposition(options: RenderCompositionOptions): void {
     env.HYPERFRAMES_BROWSER_PATH = chromePath;
     env.PUPPETEER_EXECUTABLE_PATH = chromePath;
   }
-  const quality = (process.env.RENDER_QUALITY ?? "test") === "full" ? "delivery" : "draft";
+  const quality = normalizeRenderQuality(options.quality) === "full" ? "delivery" : "draft";
 
   execFileSync(
     process.execPath,

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { getResolution } from "../src/lib/media/resolution";
+import { defaultRenderQuality, getResolution, normalizeRenderQuality } from "../src/lib/media/resolution";
 import { StoryboardSchema, type Scene, type Storyboard } from "../src/lib/storyboard/schema";
 import { escapeHtml, fillTemplatePlaceholders, renderSceneHtml } from "../src/lib/templates/render-html";
 import { renderStoryboardSceneHtml, sceneTemplateVariables } from "../src/lib/templates/scene-html";
@@ -275,5 +275,14 @@ describe("local media assets", () => {
     expect(getResolution("9:16", "full")).toEqual({ width: 1080, height: 1920 });
     expect(getResolution("16:9", "test")).toEqual({ width: 960, height: 540 });
     expect(getResolution("16:9", "full")).toEqual({ width: 1920, height: 1080 });
+  });
+
+  it("normalizes unknown render qualities safely", () => {
+    expect(normalizeRenderQuality("full")).toBe("full");
+    expect(normalizeRenderQuality("test")).toBe("test");
+    expect(normalizeRenderQuality("4k", "test")).toBe("test");
+    expect(normalizeRenderQuality(undefined, "full")).toBe("full");
+    expect(defaultRenderQuality("full")).toBe("full");
+    expect(defaultRenderQuality("bogus")).toBe("test");
   });
 });
