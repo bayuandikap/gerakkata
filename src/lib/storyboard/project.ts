@@ -17,13 +17,15 @@ export const VOICES = [
   { id: "id-ID-ArdiNeural", label: "Ardi (laki-laki)" },
 ] as const;
 
+export const VoiceSchema = z.enum(["id-ID-GadisNeural", "id-ID-ArdiNeural"]);
+
 export const CreateProjectSchema = z.object({
   inputText: z.string().trim().min(3, "Ide terlalu pendek").max(4000, "Ide terlalu panjang"),
   durationSec: DurationSchema,
   aspectRatio: AspectRatioSchema,
   style: ThemeSchema,
   language: LanguageSchema.default("id"),
-  voice: z.enum(["id-ID-GadisNeural", "id-ID-ArdiNeural"]).default("id-ID-GadisNeural"),
+  voice: VoiceSchema.default("id-ID-GadisNeural"),
 });
 
 export const UpdateProjectSchema = z.object({
@@ -31,6 +33,9 @@ export const UpdateProjectSchema = z.object({
   scenes: z.array(SceneSchema).min(2, "Minimal 2 scene").max(12, "Maksimal 12 scene"),
   musicVolume: z.number().min(0).max(1).optional(),
   sfxVolume: z.number().min(0).max(1).optional(),
+  style: ThemeSchema.optional(),
+  aspectRatio: AspectRatioSchema.optional(),
+  voice: VoiceSchema.optional(),
 });
 
 export type CreateProjectInput = z.infer<typeof CreateProjectSchema>;
@@ -186,12 +191,18 @@ export async function updateProjectStoryboard(
     if (active) {
       throw new Error("Proyek sedang dirender; tunggu selesai sebelum mengubah storyboard.");
     }
+    const existing = await tx.project.findUnique({ where: { id: projectId }, select: { style: true } });
+    if (!existing) throw new Error("Proyek tidak ditemukan.");
+    const nextStyle = update.style ?? existing.style;
     await tx.project.update({
       where: { id: projectId },
       data: {
         title: update.title,
         ...(update.musicVolume !== undefined ? { musicVolume: update.musicVolume } : {}),
         ...(update.sfxVolume !== undefined ? { sfxVolume: update.sfxVolume } : {}),
+        ...(update.style !== undefined ? { style: update.style } : {}),
+        ...(update.aspectRatio !== undefined ? { aspectRatio: update.aspectRatio } : {}),
+        ...(update.voice !== undefined ? { voice: update.voice } : {}),
       },
     });
     await tx.scene.deleteMany({ where: { projectId } });
@@ -204,7 +215,7 @@ export async function updateProjectStoryboard(
           narration: scene.narration,
           templateId: scene.templateId,
           onScreenText: scene.onScreenText as object,
-          visualParams: scene.visualParams as object,
+          visualParams: { ...scene.visualParams, theme: nextStyle } as object,
           sfxCue: scene.sfxCue,
         },
       });

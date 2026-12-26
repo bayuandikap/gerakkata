@@ -28,6 +28,7 @@
 - M10: per-render quality selection (Uji cepat 540x960/960x540 vs Full HD 1080x1920/1920x1080) stored on each job and honored by the worker
 - M11: project library search (title/idea) and safe project duplication into a fresh draft without render history
 - M12: per-project background music and SFX volume controls (0-100%, mute at 0), dirty-tracked, stored with the storyboard, and applied by the worker
+- M13: editable project settings after creation (aspect ratio, theme, voice), dirty-tracked and normalized across scenes, with per-job aspect-ratio snapshots for accurate render history
 
 ## License notes
 - HyperFrames: Apache 2.0 (`hyperframes` npm package).

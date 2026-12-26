@@ -54,7 +54,8 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
   try {
     const storyboard = storyboardFromDb(project, project.scenes);
     const quality = normalizeRenderQuality(job.quality);
-    const { width, height } = getResolution(project.aspectRatio, quality);
+    const aspectRatio = job.aspectRatio === "16:9" ? "16:9" : "9:16";
+    const { width, height } = getResolution(aspectRatio, quality);
     const theme = getTheme(project.style);
     const musicVolume = clampAudioVolume(project.musicVolume, 0.18);
     const sfxVolume = clampAudioVolume(project.sfxVolume, 0.45);

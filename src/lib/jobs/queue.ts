@@ -26,7 +26,14 @@ export async function enqueueRenderJob(
   const quality = normalizeRenderQuality(options.quality);
   return db.$transaction(async (tx) => {
     const job = await tx.renderJob.create({
-      data: { projectId, status: "queued", stage: "queued", progress: 0, quality },
+      data: {
+        projectId,
+        status: "queued",
+        stage: "queued",
+        progress: 0,
+        quality,
+        aspectRatio: project.aspectRatio,
+      },
     });
     await tx.project.update({ where: { id: projectId }, data: { status: "rendering" } });
     return job;

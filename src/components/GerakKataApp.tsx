@@ -24,6 +24,10 @@ const THEMES = [
   { id: "bold", label: "Berani" },
   { id: "calm", label: "Tenang" },
 ] as const;
+const VOICE_OPTIONS = [
+  { id: "id-ID-GadisNeural", label: "Gadis (perempuan)" },
+  { id: "id-ID-ArdiNeural", label: "Ardi (laki-laki)" },
+] as const;
 const SFX_CUES = ["none", "pop", "whoosh", "ding", "impact", "transition"] as const;
 const TEMPLATE_LABELS: Record<string, string> = {
   "title-hook": "Judul pembuka",
@@ -118,6 +122,9 @@ export default function GerakKataApp() {
   const [active, setActive] = useState<ProjectDto | null>(null);
   const [editable, setEditable] = useState<EditableScene[]>([]);
   const [title, setTitle] = useState("");
+  const [style, setStyle] = useState<FormState["style"]>("clean");
+  const [aspectRatio, setAspectRatio] = useState<FormState["aspectRatio"]>("9:16");
+  const [voice, setVoice] = useState<string>("id-ID-GadisNeural");
   const [musicVolume, setMusicVolume] = useState(DEFAULT_MUSIC_VOLUME);
   const [sfxVolume, setSfxVolume] = useState(DEFAULT_SFX_VOLUME);
   const [form, setForm] = useState<FormState>({
@@ -132,7 +139,13 @@ export default function GerakKataApp() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [health, setHealth] = useState<{ queued: number; running: number } | null>(null);
-  const dirty = isDraftDirty(active, title, editable, { musicVolume, sfxVolume });
+  const dirty = isDraftDirty(active, title, editable, {
+    musicVolume,
+    sfxVolume,
+    style,
+    aspectRatio,
+    voice,
+  });
 
   const fetchProjects = useCallback(async (query = "") => {
     const params = new URLSearchParams();
@@ -154,6 +167,9 @@ export default function GerakKataApp() {
     setActive(project);
     setEditable(toEditableScenes(project));
     setTitle(project.title);
+    setStyle(project.style as FormState["style"]);
+    setAspectRatio(project.aspectRatio as FormState["aspectRatio"]);
+    setVoice(project.voice);
     setMusicVolume(project.musicVolume ?? DEFAULT_MUSIC_VOLUME);
     setSfxVolume(project.sfxVolume ?? DEFAULT_SFX_VOLUME);
     setError(null);
@@ -277,7 +293,7 @@ export default function GerakKataApp() {
   function changeSceneTemplate(index: number, templateId: string) {
     if (!active) return;
     setEditable((prev) =>
-      prev.map((scene, i) => (i === index ? switchSceneTemplate(scene, templateId, active.style) : scene)),
+      prev.map((scene, i) => (i === index ? switchSceneTemplate(scene, templateId, style) : scene)),
     );
   }
 
@@ -348,7 +364,10 @@ export default function GerakKataApp() {
       method: "PUT",
       body: JSON.stringify({
         title,
-        scenes: buildScenePayload(editable, active.style),
+        scenes: buildScenePayload(editable, style),
+        style,
+        aspectRatio,
+        voice,
         musicVolume,
         sfxVolume,
       }),
@@ -356,6 +375,9 @@ export default function GerakKataApp() {
     setActive(data.project);
     setTitle(data.project.title);
     setEditable(toEditableScenes(data.project));
+    setStyle(data.project.style as FormState["style"]);
+    setAspectRatio(data.project.aspectRatio as FormState["aspectRatio"]);
+    setVoice(data.project.voice);
     setMusicVolume(data.project.musicVolume);
     setSfxVolume(data.project.sfxVolume);
     await refreshProjects();
@@ -468,6 +490,9 @@ export default function GerakKataApp() {
         setActive(null);
         setEditable([]);
         setTitle("");
+        setStyle("clean");
+        setAspectRatio("9:16");
+        setVoice("id-ID-GadisNeural");
         setMusicVolume(DEFAULT_MUSIC_VOLUME);
         setSfxVolume(DEFAULT_SFX_VOLUME);
       }
@@ -588,8 +613,9 @@ export default function GerakKataApp() {
                     onChange={(e) => setForm({ ...form, voice: e.target.value })}
                     className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2"
                   >
-                    <option value="id-ID-GadisNeural">Gadis (perempuan)</option>
-                    <option value="id-ID-ArdiNeural">Ardi (laki-laki)</option>
+                    {VOICE_OPTIONS.map((option) => (
+                      <option key={option.id} value={option.id}>{option.label}</option>
+                    ))}
                   </select>
                 </label>
               </div>
@@ -661,7 +687,7 @@ export default function GerakKataApp() {
                   <div>
                     <h2 className="text-lg font-bold">2. Editor storyboard</h2>
                     <p className="text-xs text-slate-400">
-                      {editable.length} scene · {active.aspectRatio} · tema {active.style} · {active.voice}
+                      {editable.length} scene · {aspectRatio} · tema {style} · {voice}
                       {dirty && (
                         <span className="font-semibold text-amber-300"> · perubahan belum disimpan</span>
                       )}
@@ -686,7 +712,7 @@ export default function GerakKataApp() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setEditable((prev) => [...prev, newScene(active.style)])}
+                      onClick={() => setEditable((prev) => [...prev, newScene(style)])}
                       disabled={isBusy || renderActive || editable.length >= 12}
                       className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold hover:border-slate-500 disabled:opacity-50"
                     >
@@ -713,6 +739,53 @@ export default function GerakKataApp() {
                     className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
                   />
                 </label>
+
+                <div className="mt-4 grid gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-3">
+                  <label className="block text-xs text-slate-300">
+                    <span className="font-semibold">Rasio video</span>
+                    <select
+                      value={aspectRatio}
+                      onChange={(e) => setAspectRatio(e.target.value as FormState["aspectRatio"])}
+                      disabled={editLocked}
+                      aria-label="Rasio video"
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100 disabled:opacity-50"
+                    >
+                      <option value="9:16">9:16 (TikTok/Reels)</option>
+                      <option value="16:9">16:9 (YouTube)</option>
+                    </select>
+                  </label>
+                  <label className="block text-xs text-slate-300">
+                    <span className="font-semibold">Tema visual</span>
+                    <select
+                      value={style}
+                      onChange={(e) => setStyle(e.target.value as FormState["style"])}
+                      disabled={editLocked}
+                      aria-label="Tema visual"
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100 disabled:opacity-50"
+                    >
+                      {THEMES.map((t) => (
+                        <option key={t.id} value={t.id}>{t.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block text-xs text-slate-300">
+                    <span className="font-semibold">Suara narasi</span>
+                    <select
+                      value={voice}
+                      onChange={(e) => setVoice(e.target.value)}
+                      disabled={editLocked}
+                      aria-label="Suara narasi"
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100 disabled:opacity-50"
+                    >
+                      {VOICE_OPTIONS.map((option) => (
+                        <option key={option.id} value={option.id}>{option.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="text-[11px] text-slate-500 sm:col-span-3">
+                    Berlaku untuk render berikutnya; pratinjau, subtitle, dan orientasi menyesuaikan otomatis.
+                  </p>
+                </div>
 
                 <div className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-2">
                   <label className="block text-xs text-slate-300">
@@ -936,8 +1009,8 @@ export default function GerakKataApp() {
                           templateId={scene.templateId}
                           onScreenText={scene.onScreenText}
                           visualParams={scene.visualParams}
-                          theme={active.style}
-                          aspectRatio={active.aspectRatio}
+                          theme={style}
+                          aspectRatio={aspectRatio}
                         />
                       </div>
                     </div>
@@ -965,10 +1038,10 @@ export default function GerakKataApp() {
                         className="mt-1 block rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-sm text-slate-100 disabled:opacity-50"
                       >
                         <option value="test">
-                          Uji cepat ({resolutionFor(active.aspectRatio, "test")})
+                          Uji cepat ({resolutionFor(aspectRatio, "test")})
                         </option>
                         <option value="full">
-                          Full HD ({resolutionFor(active.aspectRatio, "full")})
+                          Full HD ({resolutionFor(aspectRatio, "full")})
                         </option>
                       </select>
                     </label>
@@ -997,7 +1070,7 @@ export default function GerakKataApp() {
                       <div className="flex items-center gap-3">
                         <span className="text-xs text-slate-400">
                           {QUALITY_LABELS[activeJob.quality] ?? activeJob.quality} ·{" "}
-                          {resolutionFor(active.aspectRatio, activeJob.quality)}
+                          {resolutionFor(activeJob.aspectRatio, activeJob.quality)}
                         </span>
                         {renderActive && (
                           <button
@@ -1044,7 +1117,7 @@ export default function GerakKataApp() {
                           playsInline
                           src={activeJob.videoUrl}
                           className={`mx-auto max-h-[70vh] w-full rounded-xl border border-slate-700 bg-black ${
-                            active.aspectRatio === "16:9" ? "max-w-3xl" : "max-w-md"
+                            activeJob.aspectRatio === "16:9" ? "max-w-3xl" : "max-w-md"
                           }`}
                         />
                         <a

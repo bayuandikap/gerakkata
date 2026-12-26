@@ -55,15 +55,22 @@ describe("SQLite render job queue", () => {
     expect(await claimNextJob(db)).toBeNull();
   });
 
-  it("persists the requested render quality on queued jobs", async () => {
+  it("persists quality and aspect ratio snapshots on queued jobs", async () => {
     const project = await createProject();
+    await db.project.update({
+      where: { id: project.id },
+      data: { aspectRatio: "16:9" },
+    });
     const testJob = await enqueueRenderJob(project.id, { quality: "test" }, db);
     const fullJob = await enqueueRenderJob(project.id, { quality: "full" }, db);
     expect(testJob.quality).toBe("test");
     expect(fullJob.quality).toBe("full");
+    expect(testJob.aspectRatio).toBe("16:9");
+    expect(fullJob.aspectRatio).toBe("16:9");
     const claimed = await claimNextJob(db);
     expect(claimed?.id).toBe(testJob.id);
     expect(claimed?.quality).toBe("test");
+    expect(claimed?.aspectRatio).toBe("16:9");
     const stored = await db.renderJob.findUniqueOrThrow({ where: { id: fullJob.id } });
     expect(stored.quality).toBe("full");
   });

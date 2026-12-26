@@ -16,6 +16,7 @@ export interface JobDto {
   stage: string;
   progress: number;
   quality: "test" | "full";
+  aspectRatio: "9:16" | "16:9";
   error: string | null;
   outputPath: string | null;
   logs: unknown;

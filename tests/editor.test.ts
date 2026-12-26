@@ -128,6 +128,25 @@ describe("editor draft helpers", () => {
     );
   });
 
+  it("marks style, aspect ratio, and voice changes dirty and clean again when restored", () => {
+    const project = projectFixture();
+    const editable = toEditableScenes(project);
+    const base = {
+      musicVolume: project.musicVolume,
+      sfxVolume: project.sfxVolume,
+      style: project.style,
+      aspectRatio: project.aspectRatio,
+      voice: project.voice,
+    };
+    expect(isDraftDirty(project, project.title, editable, base)).toBe(false);
+    expect(isDraftDirty(project, project.title, editable, { ...base, style: "bold" })).toBe(true);
+    expect(isDraftDirty(project, project.title, editable, { ...base, aspectRatio: "9:16" })).toBe(true);
+    expect(
+      isDraftDirty(project, project.title, editable, { ...base, voice: "id-ID-ArdiNeural" }),
+    ).toBe(true);
+    expect(isDraftDirty(project, project.title, editable, base)).toBe(false);
+  });
+
   it("marks audio volume changes dirty and clean again when restored", () => {
     const project = projectFixture();
     const editable = toEditableScenes(project);

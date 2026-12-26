@@ -6,6 +6,7 @@ interface JobRecord {
   stage: string;
   progress: number;
   quality: string;
+  aspectRatio: string;
   error: string | null;
   outputPath: string | null;
   logs: unknown;
@@ -21,6 +22,7 @@ function serializeJob(job: JobRecord): JobDto {
     stage: job.stage,
     progress: job.progress,
     quality: job.quality === "full" ? "full" : "test",
+    aspectRatio: job.aspectRatio === "16:9" ? "16:9" : "9:16",
     error: job.error,
     outputPath: job.outputPath,
     logs: job.logs,

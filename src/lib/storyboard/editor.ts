@@ -195,14 +195,20 @@ export function stableStringify(value: unknown): string {
   return JSON.stringify(canonicalize(value));
 }
 
-export interface DraftAudioSettings {
+export interface DraftProjectSettings {
   musicVolume: number;
   sfxVolume: number;
+  style: string;
+  aspectRatio: string;
+  voice: string;
 }
 
 export function projectSignature(project: ProjectDto): string {
   return stableStringify({
     title: project.title,
+    style: project.style,
+    aspectRatio: project.aspectRatio,
+    voice: project.voice,
     musicVolume: project.musicVolume,
     sfxVolume: project.sfxVolume,
     scenes: project.scenes.map((scene) => ({
@@ -218,14 +224,16 @@ export function projectSignature(project: ProjectDto): string {
 export function draftSignature(
   title: string,
   editable: EditableScene[],
-  theme: string,
-  audio: DraftAudioSettings = { musicVolume: DEFAULT_MUSIC_VOLUME, sfxVolume: DEFAULT_SFX_VOLUME },
+  settings: DraftProjectSettings,
 ): string {
   return stableStringify({
     title,
-    musicVolume: audio.musicVolume,
-    sfxVolume: audio.sfxVolume,
-    scenes: buildScenePayload(editable, theme).map(({ id: _id, ...scene }) => scene),
+    style: settings.style,
+    aspectRatio: settings.aspectRatio,
+    voice: settings.voice,
+    musicVolume: settings.musicVolume,
+    sfxVolume: settings.sfxVolume,
+    scenes: buildScenePayload(editable, settings.style).map(({ id: _id, ...scene }) => scene),
   });
 }
 
@@ -233,9 +241,15 @@ export function isDraftDirty(
   project: ProjectDto | null,
   title: string,
   editable: EditableScene[],
-  audio?: DraftAudioSettings,
+  settings?: Partial<DraftProjectSettings>,
 ): boolean {
   if (!project) return false;
-  const settings = audio ?? { musicVolume: project.musicVolume, sfxVolume: project.sfxVolume };
-  return draftSignature(title, editable, project.style, settings) !== projectSignature(project);
+  const resolved: DraftProjectSettings = {
+    musicVolume: settings?.musicVolume ?? project.musicVolume,
+    sfxVolume: settings?.sfxVolume ?? project.sfxVolume,
+    style: settings?.style ?? project.style,
+    aspectRatio: settings?.aspectRatio ?? project.aspectRatio,
+    voice: settings?.voice ?? project.voice,
+  };
+  return draftSignature(title, editable, resolved) !== projectSignature(project);
 }

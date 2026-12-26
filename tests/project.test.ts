@@ -171,6 +171,42 @@ describe("duplicating projects", () => {
     ).toThrow();
   });
 
+  it("updates project style, aspect ratio, and voice while normalizing scene themes", async () => {
+    const source = await createSourceProject();
+    const update = UpdateProjectSchema.parse({
+      title: "Kopi Lanskap",
+      scenes: storyboardFixture().scenes,
+      style: "calm",
+      aspectRatio: "16:9",
+      voice: "id-ID-GadisNeural",
+    });
+    await updateProjectStoryboard(source.id, update, db);
+    const updated = await db.project.findUniqueOrThrow({ where: { id: source.id } });
+    expect(updated.title).toBe("Kopi Lanskap");
+    expect(updated.style).toBe("calm");
+    expect(updated.aspectRatio).toBe("16:9");
+    expect(updated.voice).toBe("id-ID-GadisNeural");
+    const scenes = await db.scene.findMany({ where: { projectId: source.id } });
+    expect(scenes).toHaveLength(2);
+    for (const scene of scenes) {
+      expect((scene.visualParams as { theme: string }).theme).toBe("calm");
+    }
+    expect(() =>
+      UpdateProjectSchema.parse({
+        title: "Kopi",
+        scenes: storyboardFixture().scenes,
+        aspectRatio: "4:3",
+      }),
+    ).toThrow();
+    expect(() =>
+      UpdateProjectSchema.parse({
+        title: "Kopi",
+        scenes: storyboardFixture().scenes,
+        voice: "xx-UnknownNeural",
+      }),
+    ).toThrow();
+  });
+
   it("keeps duplicated titles within 120 characters", () => {
     const longTitle = "A".repeat(120);
     const copyTitle = duplicateProjectTitle(longTitle, []);
