@@ -29,6 +29,7 @@
 - M11: project library search (title/idea) and safe project duplication into a fresh draft without render history
 - M12: per-project background music and SFX volume controls (0-100%, mute at 0), dirty-tracked, stored with the storyboard, and applied by the worker
 - M13: editable project settings after creation (aspect ratio, theme, voice), dirty-tracked and normalized across scenes, with per-job aspect-ratio snapshots for accurate render history
+- M14: validated storyboard JSON export/import (download saved project snapshot, import as fresh draft after Zod validation and theme normalization)
 
 ## License notes
 - HyperFrames: Apache 2.0 (`hyperframes` npm package).

@@ -119,6 +119,7 @@ export default function GerakKataApp() {
   const [projects, setProjects] = useState<ProjectDto[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const searchRef = useRef("");
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const [active, setActive] = useState<ProjectDto | null>(null);
   const [editable, setEditable] = useState<EditableScene[]>([]);
   const [title, setTitle] = useState("");
@@ -134,7 +135,9 @@ export default function GerakKataApp() {
     style: "clean",
     voice: "id-ID-GadisNeural",
   });
-  const [busy, setBusy] = useState<"create" | "save" | "render" | "cancel" | "delete" | "duplicate" | null>(null);
+  const [busy, setBusy] = useState<
+    "create" | "save" | "render" | "cancel" | "delete" | "duplicate" | "export" | "import" | null
+  >(null);
   const [renderQuality, setRenderQuality] = useState<"test" | "full">("test");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -473,6 +476,77 @@ export default function GerakKataApp() {
     }
   }
 
+  async function handleExportProject() {
+    if (!active) return;
+    if (
+      dirty &&
+      !window.confirm(
+        "Perubahan belum disimpan. Ekspor memakai versi tersimpan; simpan dulu bila ingin perubahan ikut diekspor. Lanjutkan?",
+      )
+    ) {
+      return;
+    }
+    setBusy("export");
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch(`/api/projects/${active.id}/export`, { cache: "no-store" });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error ?? `Ekspor gagal (${response.status})`);
+      }
+      const blob = await response.blob();
+      const disposition = response.headers.get("Content-Disposition") ?? "";
+      const filename =
+        /filename="([^"]+)"/.exec(disposition)?.[1] ?? `storyboard-${active.id}.gerakkata.json`;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setNotice(`Storyboard diekspor sebagai "${filename}".`);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleImportFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (
+      dirty &&
+      !window.confirm("Perubahan pada proyek aktif belum disimpan. Impor proyek baru dan buang perubahan?")
+    ) {
+      return;
+    }
+    setBusy("import");
+    setError(null);
+    setNotice(null);
+    try {
+      if (file.size > 512 * 1024) throw new Error("Berkas terlalu besar (maksimal 512 KB).");
+      const text = await file.text();
+      const data = await apiFetch<{ project: ProjectDto }>("/api/projects/import", {
+        method: "POST",
+        body: text,
+      });
+      setSearchQuery("");
+      searchRef.current = "";
+      await refreshProjects();
+      selectProject(data.project);
+      setNotice(`Storyboard diimpor sebagai "${data.project.title}".`);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function handleDeleteProject() {
     if (!active) return;
     if (!window.confirm(`Hapus proyek "${active.title}" beserta hasil rendernya? Tindakan ini tidak bisa dibatalkan.`)) {
@@ -630,7 +704,25 @@ export default function GerakKataApp() {
           </section>
 
           <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-            <h2 className="text-lg font-bold">Proyek terakhir</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-lg font-bold">Proyek terakhir</h2>
+              <button
+                type="button"
+                onClick={() => importInputRef.current?.click()}
+                disabled={isBusy}
+                className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:border-sky-400 disabled:opacity-50"
+              >
+                {busy === "import" ? "Mengimpor..." : "Impor JSON"}
+              </button>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleImportFile}
+                className="hidden"
+                aria-label="Impor storyboard JSON"
+              />
+            </div>
             <label className="mt-3 block text-xs text-slate-300">
               <span className="sr-only">Cari proyek</span>
               <input
@@ -694,6 +786,14 @@ export default function GerakKataApp() {
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={handleExportProject}
+                      disabled={isBusy}
+                      className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 hover:border-sky-400 disabled:opacity-50"
+                    >
+                      {busy === "export" ? "Mengekspor..." : "Ekspor JSON"}
+                    </button>
                     <button
                       type="button"
                       onClick={handleDuplicateProject}
