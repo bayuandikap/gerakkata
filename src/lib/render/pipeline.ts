@@ -5,6 +5,7 @@ import type { PrismaClient } from "../../../generated/prisma/client";
 import { prisma as defaultPrisma } from "../db";
 import { assertJobRunning, completeJob, failJob, JobCanceledError, updateJobProgress } from "../jobs/queue";
 import { burnSubtitles, concatVideos, createGapVideo, mixAudio, type SfxTrack } from "../media/ffmpeg";
+import { clampAudioVolume } from "../media/audio-settings";
 import { getResolution, normalizeRenderQuality } from "../media/resolution";
 import { generateWordHighlightAss } from "../media/subtitles";
 import { buildSceneTimeline, buildWordTimeline, type WordTiming } from "../media/timing";
@@ -55,6 +56,8 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
     const quality = normalizeRenderQuality(job.quality);
     const { width, height } = getResolution(project.aspectRatio, quality);
     const theme = getTheme(project.style);
+    const musicVolume = clampAudioVolume(project.musicVolume, 0.18);
+    const sfxVolume = clampAudioVolume(project.sfxVolume, 0.45);
     workDir = path.join(TEMP_ROOT, "jobs", jobId);
     fs.rmSync(workDir, { recursive: true, force: true });
     fs.mkdirSync(workDir, { recursive: true });
@@ -158,22 +161,28 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
       await log("render_scenes", progress, `Animasi scene ${i + 1}/${storyboard.scenes.length} selesai.`);
     }
 
-    await log("compose", 80, "Menggabungkan video, suara, musik, dan efek suara...");
+    await log(
+      "compose",
+      80,
+      `Menggabungkan video, suara, musik (${Math.round(musicVolume * 100)}%), dan efek suara (${Math.round(sfxVolume * 100)}%)...`,
+    );
     const silentVideo = path.join(workDir, "video-silent.mp4");
     concatVideos(segments, silentVideo);
 
     const sfx: SfxTrack[] = [];
-    storyboard.scenes.forEach((scene, i) => {
-      const file = resolveSfxFile(scene.sfxCue);
-      if (file) sfx.push({ filePath: file, startMs: timeline.scenes[i].startMs, volume: 0.45 });
-    });
+    if (sfxVolume > 0) {
+      storyboard.scenes.forEach((scene, i) => {
+        const file = resolveSfxFile(scene.sfxCue);
+        if (file) sfx.push({ filePath: file, startMs: timeline.scenes[i].startMs, volume: sfxVolume });
+      });
+    }
     const musicFile = path.join(ROOT, "assets", "music", "gerakkata-ambient.mp3");
     const mixedAudio = path.join(workDir, "mixed.m4a");
     await mixAudio({
       voices: synthesized.map((item, i) => ({ filePath: item.audioPath, startMs: timeline.scenes[i].startMs })),
       sfx,
-      musicFile: fs.existsSync(musicFile) ? musicFile : undefined,
-      musicVolume: 0.18,
+      musicFile: musicVolume > 0 && fs.existsSync(musicFile) ? musicFile : undefined,
+      musicVolume,
       totalDurationMs: timeline.totalDurationMs,
       outputPath: mixedAudio,
     });

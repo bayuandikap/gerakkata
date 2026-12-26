@@ -34,6 +34,8 @@ export interface ProjectDto {
   aspectRatio: string;
   style: string;
   voice: string;
+  musicVolume: number;
+  sfxVolume: number;
   status: string;
   createdAt: string;
   updatedAt: string;

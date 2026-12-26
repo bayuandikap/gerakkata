@@ -1,4 +1,5 @@
 import type { ProjectDto } from "../api/types";
+import { DEFAULT_MUSIC_VOLUME, DEFAULT_SFX_VOLUME } from "../media/audio-settings";
 
 export interface EditableScene {
   key: string;
@@ -194,9 +195,16 @@ export function stableStringify(value: unknown): string {
   return JSON.stringify(canonicalize(value));
 }
 
+export interface DraftAudioSettings {
+  musicVolume: number;
+  sfxVolume: number;
+}
+
 export function projectSignature(project: ProjectDto): string {
   return stableStringify({
     title: project.title,
+    musicVolume: project.musicVolume,
+    sfxVolume: project.sfxVolume,
     scenes: project.scenes.map((scene) => ({
       templateId: scene.templateId,
       narration: scene.narration,
@@ -207,14 +215,27 @@ export function projectSignature(project: ProjectDto): string {
   });
 }
 
-export function draftSignature(title: string, editable: EditableScene[], theme: string): string {
+export function draftSignature(
+  title: string,
+  editable: EditableScene[],
+  theme: string,
+  audio: DraftAudioSettings = { musicVolume: DEFAULT_MUSIC_VOLUME, sfxVolume: DEFAULT_SFX_VOLUME },
+): string {
   return stableStringify({
     title,
+    musicVolume: audio.musicVolume,
+    sfxVolume: audio.sfxVolume,
     scenes: buildScenePayload(editable, theme).map(({ id: _id, ...scene }) => scene),
   });
 }
 
-export function isDraftDirty(project: ProjectDto | null, title: string, editable: EditableScene[]): boolean {
+export function isDraftDirty(
+  project: ProjectDto | null,
+  title: string,
+  editable: EditableScene[],
+  audio?: DraftAudioSettings,
+): boolean {
   if (!project) return false;
-  return draftSignature(title, editable, project.style) !== projectSignature(project);
+  const settings = audio ?? { musicVolume: project.musicVolume, sfxVolume: project.sfxVolume };
+  return draftSignature(title, editable, project.style, settings) !== projectSignature(project);
 }

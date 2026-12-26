@@ -36,6 +36,8 @@ function projectFixture(): ProjectDto {
     aspectRatio: "16:9",
     style: "clean",
     voice: "id-ID-GadisNeural",
+    musicVolume: 0.18,
+    sfxVolume: 0.45,
     status: "draft",
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
@@ -124,6 +126,23 @@ describe("editor draft helpers", () => {
     expect(stableStringify({ b: 1, a: { d: 2, c: 3 } })).toBe(
       stableStringify({ a: { c: 3, d: 2 }, b: 1 }),
     );
+  });
+
+  it("marks audio volume changes dirty and clean again when restored", () => {
+    const project = projectFixture();
+    const editable = toEditableScenes(project);
+    expect(
+      isDraftDirty(project, project.title, editable, { musicVolume: 0.18, sfxVolume: 0.45 }),
+    ).toBe(false);
+    expect(
+      isDraftDirty(project, project.title, editable, { musicVolume: 0.3, sfxVolume: 0.45 }),
+    ).toBe(true);
+    expect(
+      isDraftDirty(project, project.title, editable, { musicVolume: 0, sfxVolume: 0 }),
+    ).toBe(true);
+    expect(
+      isDraftDirty(project, project.title, editable, { musicVolume: 0.18, sfxVolume: 0.45 }),
+    ).toBe(false);
   });
 
   it("builds sequential scene ids and applies the project theme to visual params", () => {

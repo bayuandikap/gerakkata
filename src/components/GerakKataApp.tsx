@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { JobDto, ProjectDto } from "../lib/api/types";
+import { DEFAULT_MUSIC_VOLUME, DEFAULT_SFX_VOLUME } from "../lib/media/audio-settings";
 import {
   TEMPLATE_FIELDS,
   buildScenePayload,
@@ -117,6 +118,8 @@ export default function GerakKataApp() {
   const [active, setActive] = useState<ProjectDto | null>(null);
   const [editable, setEditable] = useState<EditableScene[]>([]);
   const [title, setTitle] = useState("");
+  const [musicVolume, setMusicVolume] = useState(DEFAULT_MUSIC_VOLUME);
+  const [sfxVolume, setSfxVolume] = useState(DEFAULT_SFX_VOLUME);
   const [form, setForm] = useState<FormState>({
     inputText: "",
     durationSec: 60,
@@ -129,7 +132,7 @@ export default function GerakKataApp() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [health, setHealth] = useState<{ queued: number; running: number } | null>(null);
-  const dirty = isDraftDirty(active, title, editable);
+  const dirty = isDraftDirty(active, title, editable, { musicVolume, sfxVolume });
 
   const fetchProjects = useCallback(async (query = "") => {
     const params = new URLSearchParams();
@@ -151,6 +154,8 @@ export default function GerakKataApp() {
     setActive(project);
     setEditable(toEditableScenes(project));
     setTitle(project.title);
+    setMusicVolume(project.musicVolume ?? DEFAULT_MUSIC_VOLUME);
+    setSfxVolume(project.sfxVolume ?? DEFAULT_SFX_VOLUME);
     setError(null);
     setNotice(null);
   }, []);
@@ -341,11 +346,18 @@ export default function GerakKataApp() {
     }
     const data = await apiFetch<{ project: ProjectDto }>(`/api/projects/${active.id}`, {
       method: "PUT",
-      body: JSON.stringify({ title, scenes: buildScenePayload(editable, active.style) }),
+      body: JSON.stringify({
+        title,
+        scenes: buildScenePayload(editable, active.style),
+        musicVolume,
+        sfxVolume,
+      }),
     });
     setActive(data.project);
     setTitle(data.project.title);
     setEditable(toEditableScenes(data.project));
+    setMusicVolume(data.project.musicVolume);
+    setSfxVolume(data.project.sfxVolume);
     await refreshProjects();
     return data.project;
   }
@@ -456,6 +468,8 @@ export default function GerakKataApp() {
         setActive(null);
         setEditable([]);
         setTitle("");
+        setMusicVolume(DEFAULT_MUSIC_VOLUME);
+        setSfxVolume(DEFAULT_SFX_VOLUME);
       }
       setNotice("Proyek dan berkas render terkait sudah dihapus.");
     } catch (err) {
@@ -700,6 +714,50 @@ export default function GerakKataApp() {
                   />
                 </label>
 
+                <div className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-2">
+                  <label className="block text-xs text-slate-300">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="font-semibold">Volume musik latar</span>
+                      <span className="text-slate-400">
+                        {musicVolume === 0 ? "Mati" : `${Math.round(musicVolume * 100)}%`}
+                      </span>
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      value={musicVolume}
+                      onChange={(e) => setMusicVolume(Number(e.target.value))}
+                      disabled={editLocked}
+                      aria-label="Volume musik latar"
+                      className="mt-2 w-full accent-sky-400 disabled:opacity-50"
+                    />
+                  </label>
+                  <label className="block text-xs text-slate-300">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="font-semibold">Volume efek suara</span>
+                      <span className="text-slate-400">
+                        {sfxVolume === 0 ? "Mati" : `${Math.round(sfxVolume * 100)}%`}
+                      </span>
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      value={sfxVolume}
+                      onChange={(e) => setSfxVolume(Number(e.target.value))}
+                      disabled={editLocked}
+                      aria-label="Volume efek suara"
+                      className="mt-2 w-full accent-sky-400 disabled:opacity-50"
+                    />
+                  </label>
+                  <p className="text-[11px] text-slate-500 sm:col-span-2">
+                    Disimpan bersama storyboard dan dipakai saat render. Suara narasi selalu penuh.
+                  </p>
+                </div>
+
                 <div className="mt-5 space-y-4">
                   {editable.map((scene, index) => (
                     <div key={scene.key} className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
@@ -893,6 +951,8 @@ export default function GerakKataApp() {
                     <h2 className="text-lg font-bold">3. Render &amp; pratinjau</h2>
                     <p className="text-xs text-slate-400">
                       Durasi final mengikuti panjang narasi TTS nyata; subtitle mengikuti kata yang dibacakan.
+                      {" "}Musik {musicVolume === 0 ? "mati" : `${Math.round(musicVolume * 100)}%`} · SFX{" "}
+                      {sfxVolume === 0 ? "mati" : `${Math.round(sfxVolume * 100)}%`}.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-end gap-3">

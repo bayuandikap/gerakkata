@@ -4,6 +4,8 @@ import {
   createProjectFromStoryboard,
   duplicateProject,
   duplicateProjectTitle,
+  updateProjectStoryboard,
+  UpdateProjectSchema,
 } from "../src/lib/storyboard/project";
 import type { Storyboard } from "../src/lib/storyboard/schema";
 import { createTestDb, type TestDb } from "./helpers/test-db";
@@ -67,6 +69,10 @@ afterEach(async () => {
 describe("duplicating projects", () => {
   it("copies metadata and scenes into a fresh draft without render history", async () => {
     const source = await createSourceProject();
+    await db.project.update({
+      where: { id: source.id },
+      data: { musicVolume: 0.5, sfxVolume: 0.2 },
+    });
     const sourceScenes = await db.scene.findMany({
       where: { projectId: source.id },
       orderBy: { order: "asc" },
@@ -100,6 +106,8 @@ describe("duplicating projects", () => {
     expect(copy.aspectRatio).toBe("9:16");
     expect(copy.style).toBe("bold");
     expect(copy.voice).toBe("id-ID-ArdiNeural");
+    expect(copy.musicVolume).toBe(0.5);
+    expect(copy.sfxVolume).toBe(0.2);
 
     const copiedScenes = await db.scene.findMany({
       where: { projectId: copy.id },
@@ -132,6 +140,35 @@ describe("duplicating projects", () => {
     expect(second.title).toBe("Kopi Rumahan (salinan 2)");
     expect(third.title).toBe("Kopi Rumahan (salinan 3)");
     await expect(duplicateProject("missing-project", db)).rejects.toThrow("Proyek tidak ditemukan.");
+  });
+
+  it("stores validated audio volumes with storyboard updates", async () => {
+    const source = await createSourceProject();
+    const update = UpdateProjectSchema.parse({
+      title: "Kopi Rumahan Baru",
+      scenes: storyboardFixture().scenes,
+      musicVolume: 0.3,
+      sfxVolume: 0,
+    });
+    await updateProjectStoryboard(source.id, update, db);
+    const updated = await db.project.findUniqueOrThrow({ where: { id: source.id } });
+    expect(updated.title).toBe("Kopi Rumahan Baru");
+    expect(updated.musicVolume).toBe(0.3);
+    expect(updated.sfxVolume).toBe(0);
+    expect(() =>
+      UpdateProjectSchema.parse({
+        title: "Kopi",
+        scenes: storyboardFixture().scenes,
+        musicVolume: 1.5,
+      }),
+    ).toThrow();
+    expect(() =>
+      UpdateProjectSchema.parse({
+        title: "Kopi",
+        scenes: storyboardFixture().scenes,
+        sfxVolume: -0.1,
+      }),
+    ).toThrow();
   });
 
   it("keeps duplicated titles within 120 characters", () => {

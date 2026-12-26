@@ -29,6 +29,8 @@ export const CreateProjectSchema = z.object({
 export const UpdateProjectSchema = z.object({
   title: z.string().trim().min(1, "Judul wajib diisi").max(120),
   scenes: z.array(SceneSchema).min(2, "Minimal 2 scene").max(12, "Maksimal 12 scene"),
+  musicVolume: z.number().min(0).max(1).optional(),
+  sfxVolume: z.number().min(0).max(1).optional(),
 });
 
 export type CreateProjectInput = z.infer<typeof CreateProjectSchema>;
@@ -153,6 +155,8 @@ export async function duplicateProject(projectId: string, db: PrismaClient = def
         aspectRatio: source.aspectRatio,
         style: source.style,
         voice: source.voice,
+        musicVolume: source.musicVolume,
+        sfxVolume: source.sfxVolume,
         status: "draft",
         scenes: {
           create: source.scenes.map((scene) => ({
@@ -182,7 +186,14 @@ export async function updateProjectStoryboard(
     if (active) {
       throw new Error("Proyek sedang dirender; tunggu selesai sebelum mengubah storyboard.");
     }
-    await tx.project.update({ where: { id: projectId }, data: { title: update.title } });
+    await tx.project.update({
+      where: { id: projectId },
+      data: {
+        title: update.title,
+        ...(update.musicVolume !== undefined ? { musicVolume: update.musicVolume } : {}),
+        ...(update.sfxVolume !== undefined ? { sfxVolume: update.sfxVolume } : {}),
+      },
+    });
     await tx.scene.deleteMany({ where: { projectId } });
     for (let i = 0; i < update.scenes.length; i++) {
       const scene = update.scenes[i];
