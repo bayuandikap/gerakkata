@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { getResolution } from "../src/lib/media/resolution";
 import { StoryboardSchema, type Scene, type Storyboard } from "../src/lib/storyboard/schema";
-import { escapeHtml, renderSceneHtml } from "../src/lib/templates/render-html";
+import { escapeHtml, fillTemplatePlaceholders, renderSceneHtml } from "../src/lib/templates/render-html";
 import { renderStoryboardSceneHtml, sceneTemplateVariables } from "../src/lib/templates/scene-html";
 import { THEMES, type ThemeId } from "../src/lib/templates/themes";
 import { TEMPLATE_IDS } from "../src/lib/storyboard/schema";
@@ -124,6 +124,66 @@ describe("approved templates", () => {
         expect(html).not.toContain("width: 540px;\n        height: 960px;");
       }
     }
+  });
+
+  it("fills every template placeholder with correct geometry and theme values for 9:16 and 16:9", () => {
+    const themeIds = Object.keys(THEMES) as ThemeId[];
+    const orientations: Array<["9:16" | "16:9", "test" | "full"]> = [
+      ["9:16", "test"],
+      ["9:16", "full"],
+      ["16:9", "test"],
+      ["16:9", "full"],
+    ];
+    for (const scene of scenes as Scene[]) {
+      for (const themeId of themeIds) {
+        for (const [aspectRatio, quality] of orientations) {
+          const { width, height } = getResolution(aspectRatio, quality);
+          const landscape = aspectRatio === "16:9";
+          const designW = landscape ? 960 : 540;
+          const designH = landscape ? 540 : 960;
+          const scale = Math.min(width / designW, height / designH);
+          const offsetX = Math.round((width - designW * scale) / 2);
+          const offsetY = Math.round((height - designH * scale) / 2);
+          const theme = THEMES[themeId];
+          const label = `${scene.templateId} ${aspectRatio} ${quality} ${themeId}`;
+          const html = renderSceneHtml({
+            templateId: scene.templateId,
+            themeId,
+            width,
+            height,
+            durationSec: 8.5,
+            variables: sceneTemplateVariables(scene),
+          });
+          expect(html, label).not.toMatch(/\{\{[A-Z0-9_]+\}\}/);
+          expect(html, label).toContain(`content="width=${width}, height=${height}"`);
+          expect(html, label).toContain(`data-width="${width}"`);
+          expect(html, label).toContain(`data-height="${height}"`);
+          expect(html, label).toContain(`--scale: ${scale};`);
+          expect(html, label).toContain(`left: ${offsetX}px;`);
+          expect(html, label).toContain(`top: ${offsetY}px;`);
+          expect(html, label).toContain(`width: ${designW}px;\n        height: ${designH}px;`);
+          expect(html, label).toContain(
+            `<div id="design" class="${landscape ? "landscape" : "portrait"}">`,
+          );
+          expect(html, label).toContain(`--bg: ${theme.bg};`);
+          expect(html, label).toContain(`--accent: ${theme.accent};`);
+          expect(html, label).toContain(`--text: ${theme.text};`);
+          expect(html, label).toContain(`<title>GerakKata — ${scene.templateId}</title>`);
+          expect(html, label).toContain('src="./gsap.min.js"');
+        }
+      }
+    }
+  });
+
+  it("substitutes placeholders in one pass and reports missing keys", () => {
+    expect(fillTemplatePlaceholders("demo", "{{A}} {{B}}", { A: "satu", B: "<dua>" })).toBe(
+      "satu <dua>",
+    );
+    expect(() => fillTemplatePlaceholders("demo", "{{A}} {{MISSING}} {{OTHER}}", { A: "x" })).toThrow(
+      "Template demo has unfilled placeholders: MISSING, OTHER",
+    );
+    // Values containing placeholder syntax must not be expanded recursively.
+    expect(fillTemplatePlaceholders("demo", "{{A}}", { A: "{{B}}", B: "boom" })).toBe("{{B}}");
   });
 
   it("applies each of the 3 themes to background, accent and text", () => {

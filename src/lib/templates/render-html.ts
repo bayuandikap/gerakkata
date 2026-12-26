@@ -65,6 +65,29 @@ export function resolveChromePath(): string | undefined {
     .find((candidate) => fs.existsSync(candidate));
 }
 
+/**
+ * Replace every {{PLACEHOLDER}} in a template in a single pass. Unknown
+ * placeholders fail loudly instead of shipping broken HTML to HyperFrames.
+ */
+export function fillTemplatePlaceholders(
+  templateId: string,
+  template: string,
+  values: Record<string, string>,
+): string {
+  const missing = new Set<string>();
+  const filled = template.replace(/\{\{([A-Z0-9_]+)\}\}/g, (token, key: string) => {
+    if (!Object.prototype.hasOwnProperty.call(values, key)) {
+      missing.add(key);
+      return token;
+    }
+    return values[key];
+  });
+  if (missing.size > 0) {
+    throw new Error(`Template ${templateId} has unfilled placeholders: ${[...missing].join(", ")}`);
+  }
+  return filled;
+}
+
 /** Fill one of the 7 approved HTML/CSS/GSAP compositions with validated, escaped data. */
 export function renderSceneHtml(options: RenderSceneHtmlOptions): string {
   const templateId = options.templateId ?? "title-hook";
@@ -99,15 +122,8 @@ export function renderSceneHtml(options: RenderSceneHtmlOptions): string {
     ...(options.variables ?? {}),
   };
 
-  let html = fs.readFileSync(templatePath, "utf8");
-  for (const [key, value] of Object.entries(values)) {
-    html = html.replaceAll(`{{${key}}}`, value);
-  }
-  const missing = [...html.matchAll(/\{\{([A-Z0-9_]+)\}\}/g)].map((match) => match[1]);
-  if (missing.length > 0) {
-    throw new Error(`Template ${templateId} has unfilled placeholders: ${[...new Set(missing)].join(", ")}`);
-  }
-  return html;
+  const template = fs.readFileSync(templatePath, "utf8");
+  return fillTemplatePlaceholders(templateId, template, values);
 }
 
 /** Render one HTML composition to a silent MP4 via HyperFrames with 1 worker. */
