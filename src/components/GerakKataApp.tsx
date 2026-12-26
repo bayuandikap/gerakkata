@@ -217,7 +217,7 @@ export default function GerakKataApp() {
     try {
       const data = await apiFetch<{ project: ProjectDto; attempts: number }>("/api/projects", {
         method: "POST",
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, language: "id" }),
       });
       await refreshProjects();
       selectProject(data.project);

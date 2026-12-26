@@ -11,6 +11,36 @@ export type ThemeId = z.infer<typeof ThemeSchema>;
 export type AspectRatio = z.infer<typeof AspectRatioSchema>;
 export type Language = z.infer<typeof LanguageSchema>;
 
+/** Map common LLM language labels/codes to the strict "id" | "en" schema enum. */
+export function normalizeLanguage(value: unknown, fallback: Language = "id"): Language {
+  if (typeof value !== "string") return fallback;
+  const code = value.trim().toLowerCase().replace(/[\s_]+/g, "-");
+  if (
+    code === "id" ||
+    code.startsWith("id-") ||
+    code === "in" ||
+    code.startsWith("in-") ||
+    code === "ind" ||
+    code === "indonesia" ||
+    code === "indonesian" ||
+    code === "bahasa" ||
+    code === "bahasa-indonesia"
+  ) {
+    return "id";
+  }
+  if (
+    code === "en" ||
+    code.startsWith("en-") ||
+    code === "eng" ||
+    code === "english" ||
+    code === "inggris" ||
+    code === "bahasa-inggris"
+  ) {
+    return "en";
+  }
+  return fallback;
+}
+
 const BaseScene = {
   id: z.string().regex(/^scene-\d+$/, "Scene id must look like scene-1"),
   narration: z.string().trim().min(8, "Narration is too short").max(700),

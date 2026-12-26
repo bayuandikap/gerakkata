@@ -22,7 +22,7 @@ export const CreateProjectSchema = z.object({
   durationSec: DurationSchema,
   aspectRatio: AspectRatioSchema,
   style: ThemeSchema,
-  language: LanguageSchema,
+  language: LanguageSchema.default("id"),
   voice: z.enum(["id-ID-GadisNeural", "id-ID-ArdiNeural"]).default("id-ID-GadisNeural"),
 });
 

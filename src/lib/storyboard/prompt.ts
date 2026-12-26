@@ -25,6 +25,8 @@ Template catalog (exact fields):
 
 Rules:
 - version is always "1".
+- Top-level "language" must be exactly "id" for Bahasa Indonesia or "en" for English, matching the requested language. Never use language names or other codes.
+- Top-level "aspectRatio" and "style" must match the requested values.
 - Scene ids are sequential: "scene-1", "scene-2", ...
 - Every scene has narration (8..700 chars, spoken aloud), templateId, onScreenText, visualParams, sfxCue.
 - sfxCue must be one of: "none", "pop", "whoosh", "ding", "impact", "transition".
@@ -81,9 +83,11 @@ export function narrationGuidance(durationSec: 30 | 60 | 90): NarrationGuidance 
 
 export function buildUserPrompt(request: StoryboardRequest, feedback?: string): string {
   const guidance = narrationGuidance(request.durationSec);
+  const languageName = request.language === "id" ? "Bahasa Indonesia" : "English";
   const base = [
     `Ide atau skrip: ${request.inputText.trim()}`,
-    `Bahasa: ${request.language === "id" ? "Bahasa Indonesia" : "English"}`,
+    `Bahasa: ${languageName} (kode JSON: "${request.language}")`,
+    `Field "language" wajib berisi "${request.language}": gunakan "id" untuk Bahasa Indonesia atau "en" untuk English. Jangan menulis nama bahasa atau kode lain.`,
     `Target durasi: ${request.durationSec} detik (durasi final mengikuti panjang audio TTS nyata).`,
     `Rasio: ${request.aspectRatio}`,
     `Tema visual: ${request.style}`,

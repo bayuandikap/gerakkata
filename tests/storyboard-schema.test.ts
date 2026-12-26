@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { LLMProvider } from "../src/lib/llm/provider";
 import type { StoryboardRequest } from "../src/lib/storyboard/prompt";
-import { buildUserPrompt, narrationGuidance } from "../src/lib/storyboard/prompt";
+import { SYSTEM_INSTRUCTION, buildUserPrompt, narrationGuidance } from "../src/lib/storyboard/prompt";
 import { estimateStoryboardDurationSec, extractJson, generateStoryboard, validateStoryboardJson } from "../src/lib/storyboard/service";
-import { SceneSchema, StoryboardSchema, type Storyboard } from "../src/lib/storyboard/schema";
+import { CreateProjectSchema } from "../src/lib/storyboard/project";
+import {
+  SceneSchema,
+  StoryboardSchema,
+  normalizeLanguage,
+  type Storyboard,
+} from "../src/lib/storyboard/schema";
 
 const REQUEST: StoryboardRequest = {
   inputText: "Tips hemat listrik di rumah",
@@ -124,6 +130,35 @@ describe("StoryboardSchema", () => {
   });
 });
 
+describe("normalizeLanguage", () => {
+  it("maps common Gemini language labels to id/en and falls back safely", () => {
+    expect(normalizeLanguage("id")).toBe("id");
+    expect(normalizeLanguage("ID")).toBe("id");
+    expect(normalizeLanguage("id-ID")).toBe("id");
+    expect(normalizeLanguage("Bahasa Indonesia")).toBe("id");
+    expect(normalizeLanguage("Indonesian")).toBe("id");
+    expect(normalizeLanguage("en")).toBe("en");
+    expect(normalizeLanguage("English")).toBe("en");
+    expect(normalizeLanguage("en_US")).toBe("en");
+    expect(normalizeLanguage("fr", "id")).toBe("id");
+    expect(normalizeLanguage("fr", "en")).toBe("en");
+    expect(normalizeLanguage(undefined, "en")).toBe("en");
+  });
+});
+
+describe("CreateProjectSchema", () => {
+  it("defaults an omitted language to id for the Indonesian UI", () => {
+    const parsed = CreateProjectSchema.parse({
+      inputText: "Tips hemat listrik di rumah",
+      durationSec: 60,
+      aspectRatio: "9:16",
+      style: "clean",
+      voice: "id-ID-GadisNeural",
+    });
+    expect(parsed.language).toBe("id");
+  });
+});
+
 describe("extractJson", () => {
   it("strips markdown code fences", () => {
     expect(extractJson('```json\n{"version":"1"}\n```')).toBe('{"version":"1"}');
@@ -196,6 +231,47 @@ describe("generateStoryboard retry", () => {
     const result = await generateStoryboard(REQUEST, { provider });
     expect(result.storyboard.style).toBe("clean");
   });
+
+  it("normalizes a non-enum language label from the provider without failing", async () => {
+    const board = validStoryboard();
+    (board as { language: string }).language = "Bahasa Indonesia";
+    const { provider, calls } = stubProvider([JSON.stringify(board)]);
+    const result = await generateStoryboard(REQUEST, { provider, maxAttempts: 3 });
+    expect(result.attempts).toBe(1);
+    expect(calls).toHaveLength(1);
+    expect(result.storyboard.language).toBe("id");
+  });
+
+  it("falls back to the requested language for unknown codes and normalizes echoed metadata", async () => {
+    const board = validStoryboard();
+    (board as { language: string }).language = "French";
+    (board as { aspectRatio: string }).aspectRatio = "vertical";
+    (board as { style: string }).style = "neon";
+    const { provider, calls } = stubProvider([JSON.stringify(board)]);
+    const result = await generateStoryboard(
+      { ...REQUEST, language: "en", aspectRatio: "16:9" },
+      { provider },
+    );
+    expect(result.attempts).toBe(1);
+    expect(calls).toHaveLength(1);
+    expect(result.storyboard.language).toBe("en");
+    expect(result.storyboard.aspectRatio).toBe("16:9");
+    expect(result.storyboard.style).toBe("clean");
+  });
+
+  it("retries with explicit language/style feedback when other generated fields are invalid", async () => {
+    const broken = validStoryboard();
+    (broken as { language: string }).language = "Bahasa Indonesia";
+    (broken.scenes[0] as { sfxCue?: string }).sfxCue = "explosion";
+    const { provider, calls } = stubProvider([JSON.stringify(broken), JSON.stringify(validStoryboard())]);
+    const result = await generateStoryboard(REQUEST, { provider, maxAttempts: 3 });
+    expect(result.attempts).toBe(2);
+    expect(result.storyboard.language).toBe("id");
+    expect(calls[1]).toContain("sfxCue");
+    expect(calls[1]).toContain('"id" or "en"');
+    expect(calls[1]).toContain('"9:16"');
+    expect(calls[1]).toContain('"clean"');
+  });
 });
 
 describe("buildUserPrompt duration guidance", () => {
@@ -216,6 +292,16 @@ describe("buildUserPrompt duration guidance", () => {
     expect(prompt).toContain("60 detik");
     expect(prompt).toContain("6 sampai 9");
     expect(prompt).toContain("15-19 kata");
+  });
+
+  it("states the exact id/en language codes in system and user prompts", () => {
+    expect(SYSTEM_INSTRUCTION).toContain('exactly "id" for Bahasa Indonesia or "en" for English');
+    const idPrompt = buildUserPrompt(REQUEST);
+    expect(idPrompt).toContain('kode JSON: "id"');
+    expect(idPrompt).toContain('Field "language" wajib berisi "id"');
+    const enPrompt = buildUserPrompt({ ...REQUEST, language: "en" });
+    expect(enPrompt).toContain('kode JSON: "en"');
+    expect(enPrompt).toContain('Field "language" wajib berisi "en"');
   });
 });
 

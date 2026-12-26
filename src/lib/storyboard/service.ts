@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type { LLMProvider } from "../llm/provider";
 import { narrationGuidance, type StoryboardRequest } from "./prompt";
-import { StoryboardSchema, type Storyboard } from "./schema";
+import { StoryboardSchema, normalizeLanguage, type Storyboard } from "./schema";
 
 export interface GenerateStoryboardOptions {
   provider: LLMProvider;
@@ -25,6 +25,21 @@ export function formatZodIssues(error: z.ZodError): string {
     .slice(0, 8)
     .map((issue) => `${issue.path.map(String).join(".") || "(root)"}: ${issue.message}`)
     .join("; ");
+}
+
+/**
+ * Normalize request-controlled top-level fields returned by the LLM before Zod
+ * validation, so language aliases or echoed metadata never fail generation.
+ */
+export function normalizeStoryboardMetadata(json: unknown, request: StoryboardRequest): unknown {
+  if (json === null || typeof json !== "object" || Array.isArray(json)) return json;
+  const record = json as Record<string, unknown>;
+  return {
+    ...record,
+    language: normalizeLanguage(record.language, request.language),
+    aspectRatio: request.aspectRatio,
+    style: request.style,
+  };
 }
 
 /** Approximate spoken runtime: edge-tts Indonesian at +0% is roughly 2 words/sec. */
@@ -62,10 +77,14 @@ export async function generateStoryboard(
       continue;
     }
 
-    const parsed = StoryboardSchema.safeParse(json);
+    const normalized = normalizeStoryboardMetadata(json, request);
+    const parsed = StoryboardSchema.safeParse(normalized);
     if (!parsed.success) {
       lastError = `Schema validation failed: ${formatZodIssues(parsed.error)}`;
-      feedback = `${lastError}. Fix every listed field and return the complete JSON object again.`;
+      feedback =
+        `${lastError}. Fix every listed field; set "language" to "id" or "en" ` +
+        `(requested "${request.language}"), "aspectRatio" to "${request.aspectRatio}", and "style" to "${request.style}". ` +
+        `Return the complete JSON object again.`;
       continue;
     }
 
