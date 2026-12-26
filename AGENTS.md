@@ -23,6 +23,7 @@
 - M5: all 7 templates, 3 themes, local music/SFX, end-to-end 60 s 9:16 output
 - M6: job lifecycle and library management (cancel queued/running renders, render history, safe project delete with MP4 cleanup)
 - M7: dedicated 16:9 landscape layouts for all 7 templates, themes, and orientation-aware subtitle scaling
+- M8: structured per-template scene editor (no raw JSON) with live sandboxed GSAP scene previews
 
 ## License notes
 - HyperFrames: Apache 2.0 (`hyperframes` npm package).

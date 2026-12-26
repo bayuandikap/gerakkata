@@ -14,6 +14,8 @@ export interface RenderSceneHtmlOptions {
   durationSec: number;
   /** Additional HTML-escaped placeholder values for template-specific fields. */
   variables?: Record<string, string>;
+  /** Script source for GSAP; renders use the local file, previews use an API route. */
+  gsapSrc?: string;
 }
 
 export interface RenderCompositionOptions {
@@ -91,7 +93,7 @@ export function renderSceneHtml(options: RenderSceneHtmlOptions): string {
     BG: theme.bg,
     ACCENT: theme.accent,
     TEXT: theme.text,
-    GSAP_SRC: "./gsap.min.js",
+    GSAP_SRC: options.gsapSrc ?? "./gsap.min.js",
     HEADLINE: escapeHtml(options.headline ?? ""),
     SUBHEADLINE: escapeHtml(options.subheadline ?? ""),
     ...(options.variables ?? {}),

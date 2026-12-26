@@ -2,7 +2,7 @@
 
 Pembuat video motion-graphics bernarasi dari satu kalimat atau skrip. Gratis, self-hosted, tanpa layanan berbayar. Antarmuka Bahasa Indonesia.
 
-> **Status: Milestone 7** — 7 template HTML/CSS/GSAP untuk 9:16 dan 16:9, 3 tema, SFX/musik lokal original, editor storyboard, antrean SQLite + worker terpisah, render MP4 9:16/16:9 (test/full) end-to-end, kelola render (batalkan, riwayat, hapus proyek + MP4), dan subtitle yang menyesuaikan orientasi.
+> **Status: Milestone 8** — 7 template HTML/CSS/GSAP untuk 9:16 dan 16:9, 3 tema, SFX/musik lokal original, editor storyboard terstruktur per template dengan pratinjau langsung, antrean SQLite + worker terpisah, render MP4 9:16/16:9 (test/full) end-to-end, kelola render (batalkan, riwayat, hapus proyek + MP4), dan subtitle yang menyesuaikan orientasi.
 
 ## Prasyarat
 - Google Cloud Shell (Node.js >= 22.19, `npm`, akses `sudo` untuk `apt-get`)
@@ -56,7 +56,7 @@ npm run render:m5 -- --file storage/storyboards/<file>.json --quality full
 
 Kunci Gemini gratis: https://aistudio.google.com/apikey (tanpa kartu kredit). Simpan di `.env` sebagai `GEMINI_API_KEY`; jangan pernah commit `.env`. Model default: `gemini-3.5-flash-lite` (free tier; `gemini-2.5-flash` sudah tidak tersedia untuk pengguna baru).
 
-Alur UI: buka **Web Preview port 8080** → masukkan ide → **Buat storyboard** → sunting narasi/teks layar di editor → **Simpan storyboard** → **Render video** → pantau progres → putar/unduh MP4. Render yang masih menunggu/berjalan bisa dibatalkan lewat **Batalkan render**; **Riwayat render** menyimpan 5 render terakhir per proyek, dan **Hapus proyek** menghapus proyek beserta MP4 terkait (ditolak saat render aktif). Pastikan `npm run worker` aktif di terminal kedua.
+Alur UI: buka **Web Preview port 8080** → masukkan ide → **Buat storyboard** → sunting narasi dan teks layar lewat kolom terstruktur sesuai template (judul, poin daftar, langkah, angka, kutipan, dll.) sambil melihat **Pratinjau langsung** tiap scene → **Simpan storyboard** → **Render video** → pantau progres → putar/unduh MP4. Pratinjau memakai template HTML/CSS/GSAP yang sama dengan hasil render di iframe sandbox, dengan GSAP lokal tanpa CDN, dan otomatis menolak isian yang belum valid. Render yang masih menunggu/berjalan bisa dibatalkan lewat **Batalkan render**; **Riwayat render** menyimpan 5 render terakhir per proyek, dan **Hapus proyek** menghapus proyek beserta MP4 terkait (ditolak saat render aktif). Pastikan `npm run worker` aktif di terminal kedua.
 
 Kualitas render diatur lewat `RENDER_QUALITY` di `.env`: `test` (540x960 / 960x540, default) atau `full` (1080x1920 / 1920x1080 untuk output akhir). Semua template punya tata letak khusus lanskap 16:9 (grid desain 960x540) selain potret 9:16 (540x960), dan subtitle menyesuaikan ukuran serta margin bawah untuk masing-masing orientasi. HyperFrames memakai tier `draft` untuk `test` dan `delivery` untuk `full`. Musik latar (`assets/music/gerakkata-ambient.mp3`) dan 5 SFX (`assets/sfx/{pop,whoosh,ding,impact,transition}.mp3`) dibuat lokal dengan FFmpeg (CC0, lihat `assets/LICENSES.md`).
 

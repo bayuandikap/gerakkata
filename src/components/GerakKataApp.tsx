@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { EditableScene, JobDto, ProjectDto } from "../lib/api/types";
+import ScenePreview from "./ScenePreview";
 
 const DURATIONS = [30, 60, 90] as const;
 const THEMES = [
@@ -27,14 +28,58 @@ const SFX_LABELS: Record<string, string> = {
   impact: "Impact",
   transition: "Transisi",
 };
-const TEMPLATE_JSON_HINT: Record<string, string> = {
-  "title-hook": '{"headline": "...", "subheadline": "..."}',
-  "bullet-list": '{"headline": "...", "items": ["...", "..."]}',
-  "big-number": '{"headline": "...", "number": "26°C", "caption": "..."}',
-  comparison: '{"headline": "...", "leftLabel": "...", "rightLabel": "...", "leftPoints": ["..."], "rightPoints": ["..."]}',
-  timeline: '{"headline": "...", "steps": ["...", "..."]}',
-  quote: '{"quote": "...", "author": "..."}',
-  outro: '{"headline": "...", "cta": "..."}',
+type SceneField =
+  | { kind: "text"; key: string; label: string; max: number; multiline?: boolean; optional?: boolean }
+  | { kind: "list"; key: string; label: string; min: number; max: number; maxLength: number; itemLabel: string };
+
+const TEMPLATE_FIELDS: Record<string, SceneField[]> = {
+  "title-hook": [
+    { kind: "text", key: "headline", label: "Judul utama", max: 80 },
+    { kind: "text", key: "subheadline", label: "Subjudul", max: 120, optional: true },
+  ],
+  "bullet-list": [
+    { kind: "text", key: "headline", label: "Judul utama", max: 80 },
+    { kind: "list", key: "items", label: "Poin daftar", min: 2, max: 5, maxLength: 60, itemLabel: "poin" },
+  ],
+  "big-number": [
+    { kind: "text", key: "headline", label: "Judul utama", max: 80 },
+    { kind: "text", key: "number", label: "Angka besar", max: 16 },
+    { kind: "text", key: "caption", label: "Keterangan angka", max: 80, optional: true },
+  ],
+  comparison: [
+    { kind: "text", key: "headline", label: "Judul utama", max: 80 },
+    { kind: "text", key: "leftLabel", label: "Label kiri", max: 40 },
+    { kind: "text", key: "rightLabel", label: "Label kanan", max: 40 },
+    { kind: "list", key: "leftPoints", label: "Poin kiri", min: 1, max: 3, maxLength: 50, itemLabel: "poin kiri" },
+    { kind: "list", key: "rightPoints", label: "Poin kanan", min: 1, max: 3, maxLength: 50, itemLabel: "poin kanan" },
+  ],
+  timeline: [
+    { kind: "text", key: "headline", label: "Judul utama", max: 80 },
+    { kind: "list", key: "steps", label: "Urutan langkah", min: 2, max: 5, maxLength: 60, itemLabel: "langkah" },
+  ],
+  quote: [{ kind: "text", key: "quote", label: "Kutipan", max: 160, multiline: true }],
+  outro: [
+    { kind: "text", key: "headline", label: "Judul utama", max: 80 },
+    { kind: "text", key: "cta", label: "Ajakan (CTA)", max: 80 },
+  ],
+};
+// Add optional quote author after the quote field.
+TEMPLATE_FIELDS.quote.push({ kind: "text", key: "author", label: "Penulis", max: 60, optional: true });
+
+const TEMPLATE_DEFAULT_TEXT: Record<string, Record<string, unknown>> = {
+  "title-hook": { headline: "Judul pembuka", subheadline: "Subjudul singkat" },
+  "bullet-list": { headline: "Poin penting", items: ["Poin pertama", "Poin kedua"] },
+  "big-number": { headline: "Angka penting", number: "26°C", caption: "Keterangan singkat" },
+  comparison: {
+    headline: "Sebelum vs sesudah",
+    leftLabel: "Sebelum",
+    rightLabel: "Sesudah",
+    leftPoints: ["Poin kiri"],
+    rightPoints: ["Poin kanan"],
+  },
+  timeline: { headline: "Urutan langkah", steps: ["Langkah pertama", "Langkah kedua"] },
+  quote: { quote: "Kutipan singkat yang bermakna.", author: "GerakKata" },
+  outro: { headline: "Mulai hari ini", cta: "Coba sekarang" },
 };
 const STAGE_LABELS: Record<string, string> = {
   queued: "Menunggu worker...",
@@ -77,15 +122,39 @@ async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
   return data;
 }
 
+function cloneRecord(input: Record<string, unknown>): Record<string, unknown> {
+  return JSON.parse(JSON.stringify(input)) as Record<string, unknown>;
+}
+
+function normalizeVisualParams(
+  templateId: string,
+  visualParams: Record<string, unknown>,
+  theme: string,
+): Record<string, unknown> {
+  if (templateId === "title-hook") {
+    return { theme, layout: visualParams.layout === "left" ? "left" : "center" };
+  }
+  return { theme };
+}
+
 function toEditableScenes(project: ProjectDto): EditableScene[] {
   return project.scenes.map((scene, index) => ({
     key: `${project.id}-${index}`,
     templateId: scene.templateId,
     narration: scene.narration,
-    onScreenTextJson: JSON.stringify(scene.onScreenText, null, 2),
-    visualParams: scene.visualParams,
+    onScreenText: cloneRecord(scene.onScreenText as Record<string, unknown>),
+    visualParams: normalizeVisualParams(scene.templateId, scene.visualParams, project.style),
     sfxCue: scene.sfxCue,
   }));
+}
+
+function textValue(text: Record<string, unknown>, key: string): string {
+  return typeof text[key] === "string" ? (text[key] as string) : "";
+}
+
+function listValue(text: Record<string, unknown>, key: string): string[] {
+  const value = text[key];
+  return Array.isArray(value) ? value.map((item) => (typeof item === "string" ? item : String(item ?? ""))) : [];
 }
 
 function withJob(project: ProjectDto, job: JobDto): ProjectDto {
@@ -106,19 +175,60 @@ function formatJobTime(iso: string | null): string {
   });
 }
 
-function newScene(): EditableScene {
+function newScene(theme: string): EditableScene {
+  const templateId = "bullet-list";
   return {
-    key: `new-${Date.now()}`,
-    templateId: "bullet-list",
+    key: `new-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    templateId,
     narration: "Tambahkan narasi yang dibacakan untuk scene ini.",
-    onScreenTextJson: JSON.stringify(
-      { headline: "Poin penting", items: ["Pertama", "Kedua"] },
-      null,
-      2,
-    ),
-    visualParams: { theme: "clean" },
+    onScreenText: cloneRecord(TEMPLATE_DEFAULT_TEXT[templateId]),
+    visualParams: normalizeVisualParams(templateId, {}, theme),
     sfxCue: "none",
   };
+}
+
+function switchSceneTemplate(scene: EditableScene, templateId: string, theme: string): EditableScene {
+  if (templateId === scene.templateId) return scene;
+  const nextText = cloneRecord(TEMPLATE_DEFAULT_TEXT[templateId] ?? {});
+  const previousHeadline = scene.onScreenText.headline;
+  if (typeof previousHeadline === "string" && "headline" in nextText) {
+    nextText.headline = previousHeadline;
+  }
+  return {
+    ...scene,
+    templateId,
+    onScreenText: nextText,
+    visualParams: normalizeVisualParams(templateId, scene.visualParams, theme),
+  };
+}
+
+function validateEditable(projectTitle: string, scenes: EditableScene[]): string | null {
+  if (!projectTitle.trim()) return "Judul proyek wajib diisi.";
+  if (projectTitle.trim().length > 120) return "Judul proyek maksimal 120 karakter.";
+  if (scenes.length < 2) return "Storyboard minimal berisi 2 scene.";
+  for (let i = 0; i < scenes.length; i++) {
+    const scene = scenes[i];
+    const label = `Scene ${i + 1}`;
+    const narration = scene.narration.trim();
+    if (narration.length < 8) return `${label}: narasi minimal 8 karakter.`;
+    if (narration.length > 700) return `${label}: narasi maksimal 700 karakter.`;
+    for (const field of TEMPLATE_FIELDS[scene.templateId] ?? []) {
+      if (field.kind === "text") {
+        const value = textValue(scene.onScreenText, field.key).trim();
+        if (!field.optional && value.length === 0) return `${label}: ${field.label} wajib diisi.`;
+        if (value.length > field.max) return `${label}: ${field.label} maksimal ${field.max} karakter.`;
+      } else {
+        const items = listValue(scene.onScreenText, field.key).map((item) => item.trim());
+        if (items.length < field.min) return `${label}: ${field.label} minimal ${field.min} item.`;
+        if (items.length > field.max) return `${label}: ${field.label} maksimal ${field.max} item.`;
+        if (items.some((item) => item.length === 0)) return `${label}: setiap ${field.itemLabel} wajib diisi.`;
+        if (items.some((item) => item.length > field.maxLength)) {
+          return `${label}: setiap ${field.itemLabel} maksimal ${field.maxLength} karakter.`;
+        }
+      }
+    }
+  }
+  return null;
 }
 
 export default function GerakKataApp() {
@@ -137,7 +247,6 @@ export default function GerakKataApp() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [health, setHealth] = useState<{ queued: number; running: number } | null>(null);
-  const [sceneErrors, setSceneErrors] = useState<Record<number, string>>({});
 
   const refreshProjects = useCallback(async () => {
     const data = await apiFetch<{ projects: ProjectDto[] }>("/api/projects");
@@ -149,7 +258,6 @@ export default function GerakKataApp() {
     setActive(project);
     setEditable(toEditableScenes(project));
     setTitle(project.title);
-    setSceneErrors({});
     setError(null);
     setNotice(null);
   }, []);
@@ -228,36 +336,76 @@ export default function GerakKataApp() {
     setEditable((prev) => prev.map((scene, i) => (i === index ? { ...scene, ...patch } : scene)));
   }
 
+  function changeSceneTemplate(index: number, templateId: string) {
+    if (!active) return;
+    setEditable((prev) =>
+      prev.map((scene, i) => (i === index ? switchSceneTemplate(scene, templateId, active.style) : scene)),
+    );
+  }
+
+  function updateSceneText(index: number, key: string, value: string) {
+    setEditable((prev) =>
+      prev.map((scene, i) =>
+        i === index ? { ...scene, onScreenText: { ...scene.onScreenText, [key]: value } } : scene,
+      ),
+    );
+  }
+
+  function updateSceneListItem(index: number, key: string, itemIndex: number, value: string) {
+    setEditable((prev) =>
+      prev.map((scene, i) => {
+        if (i !== index) return scene;
+        const next = listValue(scene.onScreenText, key);
+        next[itemIndex] = value;
+        return { ...scene, onScreenText: { ...scene.onScreenText, [key]: next } };
+      }),
+    );
+  }
+
+  function addSceneListItem(index: number, field: Extract<SceneField, { kind: "list" }>) {
+    setEditable((prev) =>
+      prev.map((scene, i) => {
+        if (i !== index) return scene;
+        const next = listValue(scene.onScreenText, field.key);
+        if (next.length >= field.max) return scene;
+        const label = field.itemLabel.charAt(0).toUpperCase() + field.itemLabel.slice(1);
+        next.push(`${label} baru`);
+        return { ...scene, onScreenText: { ...scene.onScreenText, [field.key]: next } };
+      }),
+    );
+  }
+
+  function removeSceneListItem(index: number, field: Extract<SceneField, { kind: "list" }>, itemIndex: number) {
+    setEditable((prev) =>
+      prev.map((scene, i) => {
+        if (i !== index) return scene;
+        const next = listValue(scene.onScreenText, field.key);
+        if (next.length <= field.min) return scene;
+        next.splice(itemIndex, 1);
+        return { ...scene, onScreenText: { ...scene.onScreenText, [field.key]: next } };
+      }),
+    );
+  }
+
   async function handleSave() {
     if (!active) return;
+    const validationError = validateEditable(title, editable);
+    if (validationError) {
+      setError(validationError);
+      setNotice(null);
+      return;
+    }
     setBusy("save");
     setError(null);
     setNotice(null);
-    const issues: Record<number, string> = {};
-    const scenes = [];
-    for (let i = 0; i < editable.length; i++) {
-      const scene = editable[i];
-      try {
-        const onScreenText = JSON.parse(scene.onScreenTextJson);
-        scenes.push({
-          id: `scene-${i + 1}`,
-          templateId: scene.templateId,
-          narration: scene.narration,
-          onScreenText,
-          visualParams: { ...scene.visualParams, theme: String(scene.visualParams.theme ?? active.style) },
-          sfxCue: scene.sfxCue,
-        });
-      } catch {
-        issues[i] = "Teks layar harus berupa JSON yang valid.";
-      }
-    }
-    if (Object.keys(issues).length > 0) {
-      setSceneErrors(issues);
-      setError("Ada scene dengan format JSON yang belum benar.");
-      setBusy(null);
-      return;
-    }
-    setSceneErrors({});
+    const scenes = editable.map((scene, i) => ({
+      id: `scene-${i + 1}`,
+      templateId: scene.templateId,
+      narration: scene.narration,
+      onScreenText: scene.onScreenText,
+      visualParams: normalizeVisualParams(scene.templateId, scene.visualParams, active.style),
+      sfxCue: scene.sfxCue,
+    }));
     try {
       const data = await apiFetch<{ project: ProjectDto }>(`/api/projects/${active.id}`, {
         method: "PUT",
@@ -513,7 +661,7 @@ export default function GerakKataApp() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setEditable((prev) => [...prev, newScene()])}
+                      onClick={() => setEditable((prev) => [...prev, newScene(active.style)])}
                       disabled={isBusy || renderActive || editable.length >= 12}
                       className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold hover:border-slate-500 disabled:opacity-50"
                     >
@@ -534,6 +682,7 @@ export default function GerakKataApp() {
                   <span className="font-medium text-slate-200">Judul proyek</span>
                   <input
                     value={title}
+                    maxLength={120}
                     onChange={(e) => setTitle(e.target.value)}
                     disabled={renderActive}
                     className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
@@ -560,62 +709,146 @@ export default function GerakKataApp() {
                         </button>
                       </div>
 
-                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                        <label className="block text-xs text-slate-300">
-                          <span className="font-semibold">Template</span>
-                          <select
-                            value={scene.templateId}
-                            onChange={(e) => updateScene(index, { templateId: e.target.value })}
-                            disabled={renderActive}
-                            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100"
-                          >
-                            {Object.entries(TEMPLATE_LABELS).map(([id, label]) => (
-                              <option key={id} value={id}>{label}</option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="block text-xs text-slate-300">
-                          <span className="font-semibold">Efek suara</span>
-                          <select
-                            value={scene.sfxCue}
-                            onChange={(e) => updateScene(index, { sfxCue: e.target.value })}
-                            disabled={renderActive}
-                            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100"
-                          >
-                            {SFX_CUES.map((cue) => (
-                              <option key={cue} value={cue}>{SFX_LABELS[cue]}</option>
-                            ))}
-                          </select>
-                        </label>
+                      <div className="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
+                        <div className="min-w-0">
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <label className="block text-xs text-slate-300">
+                              <span className="font-semibold">Template</span>
+                              <select
+                                value={scene.templateId}
+                                onChange={(e) => changeSceneTemplate(index, e.target.value)}
+                                disabled={renderActive}
+                                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100"
+                              >
+                                {Object.entries(TEMPLATE_LABELS).map(([id, label]) => (
+                                  <option key={id} value={id}>{label}</option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="block text-xs text-slate-300">
+                              <span className="font-semibold">Efek suara</span>
+                              <select
+                                value={scene.sfxCue}
+                                onChange={(e) => updateScene(index, { sfxCue: e.target.value })}
+                                disabled={renderActive}
+                                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100"
+                              >
+                                {SFX_CUES.map((cue) => (
+                                  <option key={cue} value={cue}>{SFX_LABELS[cue]}</option>
+                                ))}
+                              </select>
+                            </label>
+                          </div>
+
+                          <label className="mt-3 block text-xs text-slate-300">
+                            <span className="font-semibold">Narasi (dibacakan TTS)</span>
+                            <textarea
+                              rows={2}
+                              maxLength={700}
+                              value={scene.narration}
+                              onChange={(e) => updateScene(index, { narration: e.target.value })}
+                              disabled={renderActive}
+                              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100"
+                            />
+                          </label>
+
+                          <div className="mt-4 space-y-3">
+                            {(TEMPLATE_FIELDS[scene.templateId] ?? []).map((field) => {
+                              if (field.kind === "text") {
+                                const value = textValue(scene.onScreenText, field.key);
+                                const inputClass =
+                                  "mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none";
+                                return (
+                                  <label key={field.key} className="block text-xs text-slate-300">
+                                    <span className="font-semibold">
+                                      {field.label}
+                                      {field.optional ? <span className="font-normal text-slate-500"> (opsional)</span> : null}
+                                    </span>
+                                    {field.multiline ? (
+                                      <textarea
+                                        rows={2}
+                                        maxLength={field.max}
+                                        value={value}
+                                        onChange={(e) => updateSceneText(index, field.key, e.target.value)}
+                                        disabled={renderActive}
+                                        className={inputClass}
+                                      />
+                                    ) : (
+                                      <input
+                                        maxLength={field.max}
+                                        value={value}
+                                        onChange={(e) => updateSceneText(index, field.key, e.target.value)}
+                                        disabled={renderActive}
+                                        className={inputClass}
+                                      />
+                                    )}
+                                    <span className="mt-0.5 block text-[10px] text-slate-500">
+                                      Maks. {field.max} karakter · {value.length} terpakai
+                                    </span>
+                                  </label>
+                                );
+                              }
+
+                              const list = listValue(scene.onScreenText, field.key);
+                              return (
+                                <fieldset key={field.key} className="text-xs text-slate-300">
+                                  <legend className="font-semibold">
+                                    {field.label} <span className="font-normal text-slate-500">({list.length}/{field.max})</span>
+                                  </legend>
+                                  <div className="mt-1.5 space-y-2">
+                                    {list.map((item, itemIndex) => (
+                                      <div key={itemIndex} className="flex items-center gap-2">
+                                        <span className="w-5 flex-none text-right text-[10px] text-slate-500">
+                                          {itemIndex + 1}.
+                                        </span>
+                                        <input
+                                          maxLength={field.maxLength}
+                                          value={item}
+                                          onChange={(e) =>
+                                            updateSceneListItem(index, field.key, itemIndex, e.target.value)
+                                          }
+                                          disabled={renderActive}
+                                          className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
+                                        />
+                                        <button
+                                          type="button"
+                                          onClick={() => removeSceneListItem(index, field, itemIndex)}
+                                          disabled={renderActive || list.length <= field.min}
+                                          title={`Hapus ${field.itemLabel}`}
+                                          aria-label={`Hapus ${field.itemLabel} ${itemIndex + 1}`}
+                                          className="flex-none rounded-md border border-slate-700 px-2 py-1 text-slate-400 hover:border-rose-400 hover:text-rose-300 disabled:opacity-30"
+                                        >
+                                          ×
+                                        </button>
+                                      </div>
+                                    ))}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => addSceneListItem(index, field)}
+                                    disabled={renderActive || list.length >= field.max}
+                                    className="mt-2 rounded-md border border-slate-700 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:border-sky-400 disabled:opacity-40"
+                                  >
+                                    + Tambah {field.itemLabel}
+                                  </button>
+                                  <span className="mt-1 block text-[10px] text-slate-500">
+                                    {field.min}–{field.max} item · maks. {field.maxLength} karakter per item
+                                  </span>
+                                </fieldset>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <ScenePreview
+                          sceneNumber={index + 1}
+                          templateId={scene.templateId}
+                          onScreenText={scene.onScreenText}
+                          visualParams={scene.visualParams}
+                          theme={active.style}
+                          aspectRatio={active.aspectRatio}
+                        />
                       </div>
-
-                      <label className="mt-3 block text-xs text-slate-300">
-                        <span className="font-semibold">Narasi (dibacakan TTS)</span>
-                        <textarea
-                          rows={2}
-                          value={scene.narration}
-                          onChange={(e) => updateScene(index, { narration: e.target.value })}
-                          disabled={renderActive}
-                          className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100"
-                        />
-                      </label>
-
-                      <label className="mt-3 block text-xs text-slate-300">
-                        <span className="font-semibold">Teks layar (JSON sesuai template)</span>
-                        <textarea
-                          rows={3}
-                          value={scene.onScreenTextJson}
-                          onChange={(e) => updateScene(index, { onScreenTextJson: e.target.value })}
-                          disabled={renderActive}
-                          className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-slate-100"
-                        />
-                        <span className="mt-1 block text-[11px] text-slate-500">
-                          Contoh: {TEMPLATE_JSON_HINT[scene.templateId] ?? ""}
-                        </span>
-                        {sceneErrors[index] && (
-                          <span className="mt-1 block text-rose-300">{sceneErrors[index]}</span>
-                        )}
-                      </label>
                     </div>
                   ))}
                 </div>
