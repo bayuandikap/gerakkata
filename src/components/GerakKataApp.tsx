@@ -1,7 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { EditableScene, JobDto, ProjectDto } from "../lib/api/types";
+import type { JobDto, ProjectDto } from "../lib/api/types";
+import {
+  TEMPLATE_FIELDS,
+  buildScenePayload,
+  isDraftDirty,
+  listValue,
+  newScene,
+  switchSceneTemplate,
+  textValue,
+  toEditableScenes,
+  validateEditable,
+  type EditableScene,
+  type SceneField,
+} from "../lib/storyboard/editor";
 import ScenePreview from "./ScenePreview";
 
 const DURATIONS = [30, 60, 90] as const;
@@ -27,59 +40,6 @@ const SFX_LABELS: Record<string, string> = {
   ding: "Ding",
   impact: "Impact",
   transition: "Transisi",
-};
-type SceneField =
-  | { kind: "text"; key: string; label: string; max: number; multiline?: boolean; optional?: boolean }
-  | { kind: "list"; key: string; label: string; min: number; max: number; maxLength: number; itemLabel: string };
-
-const TEMPLATE_FIELDS: Record<string, SceneField[]> = {
-  "title-hook": [
-    { kind: "text", key: "headline", label: "Judul utama", max: 80 },
-    { kind: "text", key: "subheadline", label: "Subjudul", max: 120, optional: true },
-  ],
-  "bullet-list": [
-    { kind: "text", key: "headline", label: "Judul utama", max: 80 },
-    { kind: "list", key: "items", label: "Poin daftar", min: 2, max: 5, maxLength: 60, itemLabel: "poin" },
-  ],
-  "big-number": [
-    { kind: "text", key: "headline", label: "Judul utama", max: 80 },
-    { kind: "text", key: "number", label: "Angka besar", max: 16 },
-    { kind: "text", key: "caption", label: "Keterangan angka", max: 80, optional: true },
-  ],
-  comparison: [
-    { kind: "text", key: "headline", label: "Judul utama", max: 80 },
-    { kind: "text", key: "leftLabel", label: "Label kiri", max: 40 },
-    { kind: "text", key: "rightLabel", label: "Label kanan", max: 40 },
-    { kind: "list", key: "leftPoints", label: "Poin kiri", min: 1, max: 3, maxLength: 50, itemLabel: "poin kiri" },
-    { kind: "list", key: "rightPoints", label: "Poin kanan", min: 1, max: 3, maxLength: 50, itemLabel: "poin kanan" },
-  ],
-  timeline: [
-    { kind: "text", key: "headline", label: "Judul utama", max: 80 },
-    { kind: "list", key: "steps", label: "Urutan langkah", min: 2, max: 5, maxLength: 60, itemLabel: "langkah" },
-  ],
-  quote: [{ kind: "text", key: "quote", label: "Kutipan", max: 160, multiline: true }],
-  outro: [
-    { kind: "text", key: "headline", label: "Judul utama", max: 80 },
-    { kind: "text", key: "cta", label: "Ajakan (CTA)", max: 80 },
-  ],
-};
-// Add optional quote author after the quote field.
-TEMPLATE_FIELDS.quote.push({ kind: "text", key: "author", label: "Penulis", max: 60, optional: true });
-
-const TEMPLATE_DEFAULT_TEXT: Record<string, Record<string, unknown>> = {
-  "title-hook": { headline: "Judul pembuka", subheadline: "Subjudul singkat" },
-  "bullet-list": { headline: "Poin penting", items: ["Poin pertama", "Poin kedua"] },
-  "big-number": { headline: "Angka penting", number: "26°C", caption: "Keterangan singkat" },
-  comparison: {
-    headline: "Sebelum vs sesudah",
-    leftLabel: "Sebelum",
-    rightLabel: "Sesudah",
-    leftPoints: ["Poin kiri"],
-    rightPoints: ["Poin kanan"],
-  },
-  timeline: { headline: "Urutan langkah", steps: ["Langkah pertama", "Langkah kedua"] },
-  quote: { quote: "Kutipan singkat yang bermakna.", author: "GerakKata" },
-  outro: { headline: "Mulai hari ini", cta: "Coba sekarang" },
 };
 const STAGE_LABELS: Record<string, string> = {
   queued: "Menunggu worker...",
@@ -122,41 +82,6 @@ async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
   return data;
 }
 
-function cloneRecord(input: Record<string, unknown>): Record<string, unknown> {
-  return JSON.parse(JSON.stringify(input)) as Record<string, unknown>;
-}
-
-function normalizeVisualParams(
-  templateId: string,
-  visualParams: Record<string, unknown>,
-  theme: string,
-): Record<string, unknown> {
-  if (templateId === "title-hook") {
-    return { theme, layout: visualParams.layout === "left" ? "left" : "center" };
-  }
-  return { theme };
-}
-
-function toEditableScenes(project: ProjectDto): EditableScene[] {
-  return project.scenes.map((scene, index) => ({
-    key: `${project.id}-${index}`,
-    templateId: scene.templateId,
-    narration: scene.narration,
-    onScreenText: cloneRecord(scene.onScreenText as Record<string, unknown>),
-    visualParams: normalizeVisualParams(scene.templateId, scene.visualParams, project.style),
-    sfxCue: scene.sfxCue,
-  }));
-}
-
-function textValue(text: Record<string, unknown>, key: string): string {
-  return typeof text[key] === "string" ? (text[key] as string) : "";
-}
-
-function listValue(text: Record<string, unknown>, key: string): string[] {
-  const value = text[key];
-  return Array.isArray(value) ? value.map((item) => (typeof item === "string" ? item : String(item ?? ""))) : [];
-}
-
 function withJob(project: ProjectDto, job: JobDto): ProjectDto {
   const exists = project.recentJobs.some((item) => item.id === job.id);
   const recentJobs = exists
@@ -175,62 +100,6 @@ function formatJobTime(iso: string | null): string {
   });
 }
 
-function newScene(theme: string): EditableScene {
-  const templateId = "bullet-list";
-  return {
-    key: `new-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    templateId,
-    narration: "Tambahkan narasi yang dibacakan untuk scene ini.",
-    onScreenText: cloneRecord(TEMPLATE_DEFAULT_TEXT[templateId]),
-    visualParams: normalizeVisualParams(templateId, {}, theme),
-    sfxCue: "none",
-  };
-}
-
-function switchSceneTemplate(scene: EditableScene, templateId: string, theme: string): EditableScene {
-  if (templateId === scene.templateId) return scene;
-  const nextText = cloneRecord(TEMPLATE_DEFAULT_TEXT[templateId] ?? {});
-  const previousHeadline = scene.onScreenText.headline;
-  if (typeof previousHeadline === "string" && "headline" in nextText) {
-    nextText.headline = previousHeadline;
-  }
-  return {
-    ...scene,
-    templateId,
-    onScreenText: nextText,
-    visualParams: normalizeVisualParams(templateId, scene.visualParams, theme),
-  };
-}
-
-function validateEditable(projectTitle: string, scenes: EditableScene[]): string | null {
-  if (!projectTitle.trim()) return "Judul proyek wajib diisi.";
-  if (projectTitle.trim().length > 120) return "Judul proyek maksimal 120 karakter.";
-  if (scenes.length < 2) return "Storyboard minimal berisi 2 scene.";
-  for (let i = 0; i < scenes.length; i++) {
-    const scene = scenes[i];
-    const label = `Scene ${i + 1}`;
-    const narration = scene.narration.trim();
-    if (narration.length < 8) return `${label}: narasi minimal 8 karakter.`;
-    if (narration.length > 700) return `${label}: narasi maksimal 700 karakter.`;
-    for (const field of TEMPLATE_FIELDS[scene.templateId] ?? []) {
-      if (field.kind === "text") {
-        const value = textValue(scene.onScreenText, field.key).trim();
-        if (!field.optional && value.length === 0) return `${label}: ${field.label} wajib diisi.`;
-        if (value.length > field.max) return `${label}: ${field.label} maksimal ${field.max} karakter.`;
-      } else {
-        const items = listValue(scene.onScreenText, field.key).map((item) => item.trim());
-        if (items.length < field.min) return `${label}: ${field.label} minimal ${field.min} item.`;
-        if (items.length > field.max) return `${label}: ${field.label} maksimal ${field.max} item.`;
-        if (items.some((item) => item.length === 0)) return `${label}: setiap ${field.itemLabel} wajib diisi.`;
-        if (items.some((item) => item.length > field.maxLength)) {
-          return `${label}: setiap ${field.itemLabel} maksimal ${field.maxLength} karakter.`;
-        }
-      }
-    }
-  }
-  return null;
-}
-
 export default function GerakKataApp() {
   const [projects, setProjects] = useState<ProjectDto[]>([]);
   const [active, setActive] = useState<ProjectDto | null>(null);
@@ -247,6 +116,7 @@ export default function GerakKataApp() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [health, setHealth] = useState<{ queued: number; running: number } | null>(null);
+  const dirty = isDraftDirty(active, title, editable);
 
   const refreshProjects = useCallback(async () => {
     const data = await apiFetch<{ projects: ProjectDto[] }>("/api/projects");
@@ -267,6 +137,16 @@ export default function GerakKataApp() {
       if (list.length > 0) selectProject(list[0]);
     }).catch((err: Error) => setError(err.message));
   }, [refreshProjects, selectProject]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [dirty]);
 
   // Keep the queue badge fresh while jobs are created or processed elsewhere.
   useEffect(() => {
@@ -312,8 +192,25 @@ export default function GerakKataApp() {
     return () => window.clearInterval(timer);
   }, [activeJobId, activeJobStatus, refreshProjects]);
 
+  function requestSelectProject(project: ProjectDto) {
+    if (project.id === active?.id) return;
+    if (
+      dirty &&
+      !window.confirm("Perubahan belum disimpan. Pindah proyek dan buang perubahan?")
+    ) {
+      return;
+    }
+    selectProject(project);
+  }
+
   async function handleCreate(event: React.FormEvent) {
     event.preventDefault();
+    if (
+      dirty &&
+      !window.confirm("Perubahan pada proyek aktif belum disimpan. Buat storyboard baru dan buang perubahan?")
+    ) {
+      return;
+    }
     setBusy("create");
     setError(null);
     setNotice(null);
@@ -387,34 +284,44 @@ export default function GerakKataApp() {
     );
   }
 
-  async function handleSave() {
-    if (!active) return;
+  function moveScene(index: number, delta: -1 | 1) {
+    setEditable((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+  }
+
+  async function persistStoryboard(): Promise<ProjectDto | null> {
+    if (!active) return null;
     const validationError = validateEditable(title, editable);
     if (validationError) {
       setError(validationError);
       setNotice(null);
-      return;
+      return null;
     }
+    const data = await apiFetch<{ project: ProjectDto }>(`/api/projects/${active.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ title, scenes: buildScenePayload(editable, active.style) }),
+    });
+    setActive(data.project);
+    setTitle(data.project.title);
+    setEditable(toEditableScenes(data.project));
+    await refreshProjects();
+    return data.project;
+  }
+
+  async function handleSave() {
+    if (!active) return;
     setBusy("save");
     setError(null);
     setNotice(null);
-    const scenes = editable.map((scene, i) => ({
-      id: `scene-${i + 1}`,
-      templateId: scene.templateId,
-      narration: scene.narration,
-      onScreenText: scene.onScreenText,
-      visualParams: normalizeVisualParams(scene.templateId, scene.visualParams, active.style),
-      sfxCue: scene.sfxCue,
-    }));
     try {
-      const data = await apiFetch<{ project: ProjectDto }>(`/api/projects/${active.id}`, {
-        method: "PUT",
-        body: JSON.stringify({ title, scenes }),
-      });
-      setActive(data.project);
-      setEditable(toEditableScenes(data.project));
-      await refreshProjects();
-      setNotice("Storyboard tersimpan.");
+      const saved = await persistStoryboard();
+      if (saved) setNotice("Storyboard tersimpan.");
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -424,15 +331,24 @@ export default function GerakKataApp() {
 
   async function handleRender() {
     if (!active) return;
+    const hadChanges = dirty;
     setBusy("render");
     setError(null);
     setNotice(null);
     try {
+      if (hadChanges) {
+        const saved = await persistStoryboard();
+        if (!saved) return;
+      }
       const data = await apiFetch<{ job: JobDto }>(`/api/projects/${active.id}/render`, {
         method: "POST",
       });
       setActive((prev) => (prev ? withJob(prev, data.job) : prev));
-      setNotice("Render masuk antrean. Pastikan worker berjalan (npm run worker).");
+      setNotice(
+        hadChanges
+          ? "Storyboard tersimpan dan render masuk antrean. Pastikan worker berjalan (npm run worker)."
+          : "Render masuk antrean. Pastikan worker berjalan (npm run worker).",
+      );
       refreshProjects().catch(() => undefined);
     } catch (err) {
       setError((err as Error).message);
@@ -485,6 +401,7 @@ export default function GerakKataApp() {
 
   const isBusy = busy !== null;
   const renderActive = activeJob?.status === "queued" || activeJob?.status === "running";
+  const editLocked = renderActive || isBusy;
   const logs = Array.isArray(activeJob?.logs)
     ? (activeJob?.logs as { lines?: string[] }).lines ?? []
     : [];
@@ -616,7 +533,7 @@ export default function GerakKataApp() {
                   <li key={project.id}>
                     <button
                       type="button"
-                      onClick={() => selectProject(project)}
+                      onClick={() => requestSelectProject(project)}
                       className={`w-full rounded-lg border px-3 py-2 text-left text-sm transition ${
                         active?.id === project.id
                           ? "border-sky-400/60 bg-sky-400/10 text-slate-100"
@@ -647,7 +564,10 @@ export default function GerakKataApp() {
                   <div>
                     <h2 className="text-lg font-bold">2. Editor storyboard</h2>
                     <p className="text-xs text-slate-400">
-                      {active.scenes.length} scene · {active.aspectRatio} · tema {active.style} · {active.voice}
+                      {editable.length} scene · {active.aspectRatio} · tema {active.style} · {active.voice}
+                      {dirty && (
+                        <span className="font-semibold text-amber-300"> · perubahan belum disimpan</span>
+                      )}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -684,7 +604,7 @@ export default function GerakKataApp() {
                     value={title}
                     maxLength={120}
                     onChange={(e) => setTitle(e.target.value)}
-                    disabled={renderActive}
+                    disabled={editLocked}
                     className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
                   />
                 </label>
@@ -699,14 +619,36 @@ export default function GerakKataApp() {
                           </span>
                           <span>{TEMPLATE_LABELS[scene.templateId] ?? scene.templateId}</span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setEditable((prev) => prev.filter((_, i) => i !== index))}
-                          disabled={isBusy || renderActive || editable.length <= 2}
-                          className="text-xs text-rose-300 hover:underline disabled:opacity-40"
-                        >
-                          Hapus
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => moveScene(index, -1)}
+                            disabled={editLocked || index === 0}
+                            title="Pindah ke atas"
+                            aria-label={`Naikkan scene ${index + 1}`}
+                            className="rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:border-sky-400 disabled:opacity-30"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveScene(index, 1)}
+                            disabled={editLocked || index === editable.length - 1}
+                            title="Pindah ke bawah"
+                            aria-label={`Turunkan scene ${index + 1}`}
+                            className="rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:border-sky-400 disabled:opacity-30"
+                          >
+                            ↓
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditable((prev) => prev.filter((_, i) => i !== index))}
+                            disabled={editLocked || editable.length <= 2}
+                            className="ml-1 text-xs text-rose-300 hover:underline disabled:opacity-40"
+                          >
+                            Hapus
+                          </button>
+                        </div>
                       </div>
 
                       <div className="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
@@ -717,7 +659,7 @@ export default function GerakKataApp() {
                               <select
                                 value={scene.templateId}
                                 onChange={(e) => changeSceneTemplate(index, e.target.value)}
-                                disabled={renderActive}
+                                disabled={editLocked}
                                 className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100"
                               >
                                 {Object.entries(TEMPLATE_LABELS).map(([id, label]) => (
@@ -730,7 +672,7 @@ export default function GerakKataApp() {
                               <select
                                 value={scene.sfxCue}
                                 onChange={(e) => updateScene(index, { sfxCue: e.target.value })}
-                                disabled={renderActive}
+                                disabled={editLocked}
                                 className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100"
                               >
                                 {SFX_CUES.map((cue) => (
@@ -747,7 +689,7 @@ export default function GerakKataApp() {
                               maxLength={700}
                               value={scene.narration}
                               onChange={(e) => updateScene(index, { narration: e.target.value })}
-                              disabled={renderActive}
+                              disabled={editLocked}
                               className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100"
                             />
                           </label>
@@ -770,7 +712,7 @@ export default function GerakKataApp() {
                                         maxLength={field.max}
                                         value={value}
                                         onChange={(e) => updateSceneText(index, field.key, e.target.value)}
-                                        disabled={renderActive}
+                                        disabled={editLocked}
                                         className={inputClass}
                                       />
                                     ) : (
@@ -778,7 +720,7 @@ export default function GerakKataApp() {
                                         maxLength={field.max}
                                         value={value}
                                         onChange={(e) => updateSceneText(index, field.key, e.target.value)}
-                                        disabled={renderActive}
+                                        disabled={editLocked}
                                         className={inputClass}
                                       />
                                     )}
@@ -807,13 +749,13 @@ export default function GerakKataApp() {
                                           onChange={(e) =>
                                             updateSceneListItem(index, field.key, itemIndex, e.target.value)
                                           }
-                                          disabled={renderActive}
+                                          disabled={editLocked}
                                           className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
                                         />
                                         <button
                                           type="button"
                                           onClick={() => removeSceneListItem(index, field, itemIndex)}
-                                          disabled={renderActive || list.length <= field.min}
+                                          disabled={editLocked || list.length <= field.min}
                                           title={`Hapus ${field.itemLabel}`}
                                           aria-label={`Hapus ${field.itemLabel} ${itemIndex + 1}`}
                                           className="flex-none rounded-md border border-slate-700 px-2 py-1 text-slate-400 hover:border-rose-400 hover:text-rose-300 disabled:opacity-30"
@@ -826,7 +768,7 @@ export default function GerakKataApp() {
                                   <button
                                     type="button"
                                     onClick={() => addSceneListItem(index, field)}
-                                    disabled={renderActive || list.length >= field.max}
+                                    disabled={editLocked || list.length >= field.max}
                                     className="mt-2 rounded-md border border-slate-700 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:border-sky-400 disabled:opacity-40"
                                   >
                                     + Tambah {field.itemLabel}
@@ -921,7 +863,9 @@ export default function GerakKataApp() {
                           controls
                           playsInline
                           src={activeJob.videoUrl}
-                          className="mx-auto max-h-[70vh] w-full max-w-md rounded-xl border border-slate-700 bg-black"
+                          className={`mx-auto max-h-[70vh] w-full rounded-xl border border-slate-700 bg-black ${
+                            active.aspectRatio === "16:9" ? "max-w-3xl" : "max-w-md"
+                          }`}
                         />
                         <a
                           href={activeJob.videoUrl}

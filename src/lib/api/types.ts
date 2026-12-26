@@ -40,12 +40,3 @@ export interface ProjectDto {
   latestJob: JobDto | null;
   recentJobs: JobDto[];
 }
-
-export interface EditableScene {
-  key: string;
-  templateId: string;
-  narration: string;
-  onScreenText: Record<string, unknown>;
-  visualParams: Record<string, unknown>;
-  sfxCue: string;
-}
