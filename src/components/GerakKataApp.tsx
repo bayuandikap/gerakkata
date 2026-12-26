@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { JobDto, ProjectDto } from "../lib/api/types";
 import {
   TEMPLATE_FIELDS,
@@ -112,6 +112,8 @@ function formatJobTime(iso: string | null): string {
 
 export default function GerakKataApp() {
   const [projects, setProjects] = useState<ProjectDto[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchRef = useRef("");
   const [active, setActive] = useState<ProjectDto | null>(null);
   const [editable, setEditable] = useState<EditableScene[]>([]);
   const [title, setTitle] = useState("");
@@ -122,18 +124,28 @@ export default function GerakKataApp() {
     style: "clean",
     voice: "id-ID-GadisNeural",
   });
-  const [busy, setBusy] = useState<"create" | "save" | "render" | "cancel" | "delete" | null>(null);
+  const [busy, setBusy] = useState<"create" | "save" | "render" | "cancel" | "delete" | "duplicate" | null>(null);
   const [renderQuality, setRenderQuality] = useState<"test" | "full">("test");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [health, setHealth] = useState<{ queued: number; running: number } | null>(null);
   const dirty = isDraftDirty(active, title, editable);
 
-  const refreshProjects = useCallback(async () => {
-    const data = await apiFetch<{ projects: ProjectDto[] }>("/api/projects");
-    setProjects(data.projects);
+  const fetchProjects = useCallback(async (query = "") => {
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    const queryString = params.toString();
+    const data = await apiFetch<{ projects: ProjectDto[] }>(
+      queryString ? `/api/projects?${queryString}` : "/api/projects",
+    );
     return data.projects;
   }, []);
+
+  const refreshProjects = useCallback(async () => {
+    const list = await fetchProjects(searchRef.current);
+    setProjects(list);
+    return list;
+  }, [fetchProjects]);
 
   const selectProject = useCallback((project: ProjectDto) => {
     setActive(project);
@@ -144,10 +156,21 @@ export default function GerakKataApp() {
   }, []);
 
   useEffect(() => {
-    refreshProjects().then((list) => {
+    fetchProjects("").then((list) => {
+      setProjects(list);
       if (list.length > 0) selectProject(list[0]);
     }).catch((err: Error) => setError(err.message));
-  }, [refreshProjects, selectProject]);
+  }, [fetchProjects, selectProject]);
+
+  // Server-side project search keeps older projects reachable beyond the recent list.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      fetchProjects(searchRef.current)
+        .then((list) => setProjects(list))
+        .catch((err: Error) => setError(err.message));
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, fetchProjects]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -230,6 +253,8 @@ export default function GerakKataApp() {
         method: "POST",
         body: JSON.stringify({ ...form, language: "id" }),
       });
+      setSearchQuery("");
+      searchRef.current = "";
       await refreshProjects();
       selectProject(data.project);
       setNotice(`Storyboard dibuat dalam ${data.attempts} percobaan. Periksa atau sunting sebelum render.`);
@@ -378,6 +403,35 @@ export default function GerakKataApp() {
       setActive((prev) => (prev ? withJob(prev, data.job) : prev));
       setNotice("Render dibatalkan. Kamu bisa menyunting dan merender ulang.");
       refreshProjects().catch(() => undefined);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleDuplicateProject() {
+    if (!active) return;
+    if (
+      dirty &&
+      !window.confirm(
+        "Perubahan belum disimpan. Duplikat dibuat dari versi tersimpan dan perubahan tidak ikut disalin. Lanjutkan?",
+      )
+    ) {
+      return;
+    }
+    setBusy("duplicate");
+    setError(null);
+    setNotice(null);
+    try {
+      const data = await apiFetch<{ project: ProjectDto }>(`/api/projects/${active.id}/duplicate`, {
+        method: "POST",
+      });
+      setSearchQuery("");
+      searchRef.current = "";
+      await refreshProjects();
+      selectProject(data.project);
+      setNotice(`Proyek diduplikat sebagai "${data.project.title}".`);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -537,8 +591,25 @@ export default function GerakKataApp() {
 
           <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
             <h2 className="text-lg font-bold">Proyek terakhir</h2>
+            <label className="mt-3 block text-xs text-slate-300">
+              <span className="sr-only">Cari proyek</span>
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  searchRef.current = e.target.value;
+                }}
+                placeholder="Cari judul atau ide..."
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              />
+            </label>
             {projects.length === 0 ? (
-              <p className="mt-2 text-sm text-slate-400">Belum ada proyek. Mulai dari ide di atas.</p>
+              <p className="mt-2 text-sm text-slate-400">
+                {searchQuery.trim()
+                  ? "Tidak ada proyek yang cocok dengan pencarian."
+                  : "Belum ada proyek. Mulai dari ide di atas."}
+              </p>
             ) : (
               <ul className="mt-3 space-y-2">
                 {projects.map((project) => (
@@ -583,6 +654,14 @@ export default function GerakKataApp() {
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={handleDuplicateProject}
+                      disabled={isBusy}
+                      className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 hover:border-sky-400 disabled:opacity-50"
+                    >
+                      {busy === "duplicate" ? "Menduplikat..." : "Duplikat proyek"}
+                    </button>
                     <button
                       type="button"
                       onClick={handleDeleteProject}

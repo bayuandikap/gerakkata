@@ -26,6 +26,7 @@
 - M8: structured per-template scene editor (no raw JSON) with live sandboxed GSAP scene previews
 - M9: editor safety and ordering (dirty tracking, save-before-render, unsaved-change guards, scene reorder)
 - M10: per-render quality selection (Uji cepat 540x960/960x540 vs Full HD 1080x1920/1920x1080) stored on each job and honored by the worker
+- M11: project library search (title/idea) and safe project duplication into a fresh draft without render history
 
 ## License notes
 - HyperFrames: Apache 2.0 (`hyperframes` npm package).

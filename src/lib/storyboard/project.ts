@@ -119,6 +119,56 @@ export async function createProjectFromStoryboard(
   });
 }
 
+/** Build a unique " (salinan)" title within the 120-character project limit. */
+export function duplicateProjectTitle(title: string, existingTitles: string[]): string {
+  const base = title.replace(/ \(salinan(?: \d+)?\)$/, "").trim() || "Proyek";
+  const existing = new Set(existingTitles);
+  for (let n = 1; ; n += 1) {
+    const suffix = n === 1 ? " (salinan)" : ` (salinan ${n})`;
+    const trimmedBase = base.slice(0, 120 - suffix.length).trimEnd() || "Proyek";
+    const candidate = `${trimmedBase}${suffix}`;
+    if (!existing.has(candidate)) return candidate;
+  }
+}
+
+/** Copy a project and its storyboard into a fresh draft without render history. */
+export async function duplicateProject(projectId: string, db: PrismaClient = defaultPrisma) {
+  return db.$transaction(async (tx) => {
+    const source = await tx.project.findUnique({
+      where: { id: projectId },
+      include: { scenes: { orderBy: { order: "asc" } } },
+    });
+    if (!source) throw new Error("Proyek tidak ditemukan.");
+    const existing = await tx.project.findMany({ select: { title: true } });
+    const title = duplicateProjectTitle(
+      source.title,
+      existing.map((project) => project.title),
+    );
+    return tx.project.create({
+      data: {
+        title,
+        inputText: source.inputText,
+        language: source.language,
+        durationSec: source.durationSec,
+        aspectRatio: source.aspectRatio,
+        style: source.style,
+        voice: source.voice,
+        status: "draft",
+        scenes: {
+          create: source.scenes.map((scene) => ({
+            order: scene.order,
+            narration: scene.narration,
+            templateId: scene.templateId,
+            onScreenText: scene.onScreenText as object,
+            visualParams: scene.visualParams as object,
+            sfxCue: scene.sfxCue,
+          })),
+        },
+      },
+    });
+  });
+}
+
 /** Replace title + scenes atomically; refuse edits while a render job is active. */
 export async function updateProjectStoryboard(
   projectId: string,

@@ -1,0 +1,146 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { PrismaClient } from "../generated/prisma/client";
+import {
+  createProjectFromStoryboard,
+  duplicateProject,
+  duplicateProjectTitle,
+} from "../src/lib/storyboard/project";
+import type { Storyboard } from "../src/lib/storyboard/schema";
+import { createTestDb, type TestDb } from "./helpers/test-db";
+
+function storyboardFixture(): Storyboard {
+  return {
+    version: "1",
+    title: "Kopi Rumahan",
+    language: "id",
+    aspectRatio: "9:16",
+    style: "bold",
+    scenes: [
+      {
+        id: "scene-1",
+        templateId: "title-hook",
+        narration: "Mulai hari dengan secangkir kopi rumahan yang mudah dibuat.",
+        onScreenText: { headline: "Kopi rumahan", subheadline: "Mudah dan hemat" },
+        visualParams: { theme: "bold", layout: "center" },
+        sfxCue: "pop",
+      },
+      {
+        id: "scene-2",
+        templateId: "bullet-list",
+        narration: "Siapkan biji kopi, air panas, dan waktu seduh yang tepat.",
+        onScreenText: { headline: "Tiga bahan", items: ["Biji kopi", "Air panas"] },
+        visualParams: { theme: "bold" },
+        sfxCue: "ding",
+      },
+    ],
+  };
+}
+
+let testDb: TestDb;
+let db: PrismaClient;
+
+async function createSourceProject() {
+  return createProjectFromStoryboard(
+    {
+      inputText: "Cara membuat kopi rumahan",
+      durationSec: 60,
+      aspectRatio: "9:16",
+      style: "bold",
+      language: "id",
+      voice: "id-ID-ArdiNeural",
+    },
+    storyboardFixture(),
+    undefined,
+    db,
+  );
+}
+
+beforeEach(() => {
+  testDb = createTestDb("gerakkata-project-");
+  db = testDb.db;
+});
+
+afterEach(async () => {
+  await testDb.cleanup();
+});
+
+describe("duplicating projects", () => {
+  it("copies metadata and scenes into a fresh draft without render history", async () => {
+    const source = await createSourceProject();
+    const sourceScenes = await db.scene.findMany({
+      where: { projectId: source.id },
+      orderBy: { order: "asc" },
+    });
+    await db.scene.update({
+      where: { id: sourceScenes[0].id },
+      data: {
+        durationMs: 3200,
+        audioPath: "/tmp/gerakkata/voice-0.mp3",
+        wordTimings: [{ word: "Mulai", startMs: 0, endMs: 200 }],
+      },
+    });
+    await db.renderJob.create({
+      data: {
+        projectId: source.id,
+        status: "done",
+        stage: "done",
+        progress: 100,
+        quality: "full",
+        outputPath: "source.mp4",
+      },
+    });
+
+    const copy = await duplicateProject(source.id, db);
+    expect(copy.id).not.toBe(source.id);
+    expect(copy.title).toBe("Kopi Rumahan (salinan)");
+    expect(copy.status).toBe("draft");
+    expect(copy.inputText).toBe("Cara membuat kopi rumahan");
+    expect(copy.language).toBe("id");
+    expect(copy.durationSec).toBe(60);
+    expect(copy.aspectRatio).toBe("9:16");
+    expect(copy.style).toBe("bold");
+    expect(copy.voice).toBe("id-ID-ArdiNeural");
+
+    const copiedScenes = await db.scene.findMany({
+      where: { projectId: copy.id },
+      orderBy: { order: "asc" },
+    });
+    expect(copiedScenes).toHaveLength(2);
+    for (let i = 0; i < sourceScenes.length; i += 1) {
+      const original = sourceScenes[i];
+      const copied = copiedScenes[i];
+      expect(copied.id).not.toBe(original.id);
+      expect(copied.order).toBe(original.order);
+      expect(copied.narration).toBe(original.narration);
+      expect(copied.templateId).toBe(original.templateId);
+      expect(copied.onScreenText).toEqual(original.onScreenText);
+      expect(copied.visualParams).toEqual(original.visualParams);
+      expect(copied.sfxCue).toBe(original.sfxCue);
+      expect(copied.durationMs).toBeNull();
+      expect(copied.audioPath).toBeNull();
+      expect(copied.wordTimings).toBeNull();
+    }
+    expect(await db.renderJob.count({ where: { projectId: copy.id } })).toBe(0);
+  });
+
+  it("numbers repeated copies and rejects a missing source project", async () => {
+    const source = await createSourceProject();
+    const first = await duplicateProject(source.id, db);
+    const second = await duplicateProject(source.id, db);
+    const third = await duplicateProject(first.id, db);
+    expect(first.title).toBe("Kopi Rumahan (salinan)");
+    expect(second.title).toBe("Kopi Rumahan (salinan 2)");
+    expect(third.title).toBe("Kopi Rumahan (salinan 3)");
+    await expect(duplicateProject("missing-project", db)).rejects.toThrow("Proyek tidak ditemukan.");
+  });
+
+  it("keeps duplicated titles within 120 characters", () => {
+    const longTitle = "A".repeat(120);
+    const copyTitle = duplicateProjectTitle(longTitle, []);
+    expect(copyTitle.length).toBeLessThanOrEqual(120);
+    expect(copyTitle.endsWith(" (salinan)")).toBe(true);
+    const secondTitle = duplicateProjectTitle(longTitle, [copyTitle]);
+    expect(secondTitle.length).toBeLessThanOrEqual(120);
+    expect(secondTitle.endsWith(" (salinan 2)")).toBe(true);
+  });
+});

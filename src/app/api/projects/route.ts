@@ -8,11 +8,20 @@ import { generateStoryboard } from "../../../lib/storyboard/service";
 
 export const runtime = "nodejs";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const query = new URL(request.url).searchParams.get("q")?.trim().slice(0, 100) ?? "";
     const projects = await prisma.project.findMany({
+      where: query
+        ? {
+            OR: [
+              { title: { contains: query } },
+              { inputText: { contains: query } },
+            ],
+          }
+        : undefined,
       orderBy: { createdAt: "desc" },
-      take: 30,
+      take: query ? 50 : 30,
       include: PROJECT_INCLUDE,
     });
     return NextResponse.json({ projects: projects.map(serializeProject) });
