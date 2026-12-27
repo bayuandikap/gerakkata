@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { z } from "zod";
 import { apiError } from "../../../../lib/api/errors";
 import {
@@ -50,11 +52,39 @@ export async function POST(request: Request) {
       ratePercent: speech.speechRate,
       pitchHz: speech.speechPitch,
     };
+    // Cache generated samples on disk so repeated "Putar contoh" clicks do not
+    // hammer the free-tier TTS endpoints (and survive quota spikes).
+    const cacheDir = join(process.cwd(), "storage", "samples", "voice-cache");
+    const cachePath = join(cacheDir, `${body.voice}-${speech.speechRate}-${speech.speechPitch}.mp3`);
+    try {
+      const cached = await readFile(cachePath);
+      if (cached.length > 0) {
+        return new NextResponse(new Uint8Array(cached), {
+          status: 200,
+          headers: {
+            "Content-Type": "audio/mpeg",
+            "Content-Length": String(cached.length),
+            "Cache-Control": "no-store",
+            "X-TTS-Provider": "cache",
+            "X-TTS-Duration-Ms": "0",
+          },
+        });
+      }
+    } catch {
+      // cache miss
+    }
+
     // Audition the Gemini voice directly so a missing key shows a clear error
     // instead of silently playing the Edge fallback used during renders.
     const result = isGeminiTtsVoice(body.voice)
       ? await new GeminiTtsProvider().synthesize(ttsRequest)
       : await synthesizeWithFallback(ttsRequest, preferred);
+    try {
+      await mkdir(cacheDir, { recursive: true });
+      await writeFile(cachePath, result.audio);
+    } catch {
+      // best-effort cache
+    }
     return new NextResponse(new Uint8Array(result.audio), {
       status: 200,
       headers: {
@@ -71,6 +101,12 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "GEMINI_API_KEY belum diatur di server. Simpan kunci Gemini agar suara Santai Jakarta bisa dipakai." },
         { status: 503 },
+      );
+    }
+    if (message.includes("429") || /quota/i.test(message) || /rate.?limit/i.test(message)) {
+      return NextResponse.json(
+        { error: "Kuota Gemini (gratis) sedang habis atau dibatasi. Coba lagi beberapa menit, atau gunakan suara Edge/Google." },
+        { status: 429 },
       );
     }
     if (message.includes("TTS") || message.includes("audio") || message.includes("fetch")) {

@@ -50,12 +50,18 @@ interface GeminiInlineAudio {
   inlineData?: { mimeType?: string; data?: string };
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /**
  * Gemini TTS provider with a casual Jakarta style prompt. Needs GEMINI_API_KEY
  * (free tier). Audio comes back as WAV (or headerless PCM) and is converted to
  * MP3 with FFmpeg so the rest of the render pipeline stays the same. Gemini
  * does not return word boundaries, so word timings are estimated from the
  * real clip duration.
+ *
+ * Free tier is rate-limited; retry a few times on 429/5xx with backoff.
  */
 export class GeminiTtsProvider implements TTSProvider {
   readonly id = "gemini-tts";
@@ -85,18 +91,28 @@ export class GeminiTtsProvider implements TTSProvider {
       },
     };
 
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(90_000),
-    });
-    if (!response.ok) {
-      const detail = (await response.text()).slice(0, 400);
-      throw new Error(`Gemini TTS API error ${response.status}: ${detail}`);
+    let response: Response | null = null;
+    let lastDetail = "";
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      response = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(90_000),
+      });
+      if (response.ok) break;
+      lastDetail = (await response.text()).slice(0, 400);
+      const retryable = response.status === 429 || response.status >= 500;
+      if (!retryable || attempt === 3) {
+        throw new Error(`Gemini TTS API error ${response.status}: ${lastDetail}`);
+      }
+      await sleep(1500 * (attempt + 1));
+    }
+    if (!response || !response.ok) {
+      throw new Error(`Gemini TTS API error ${response?.status ?? 0}: ${lastDetail}`);
     }
 
     const payload = (await response.json()) as {
