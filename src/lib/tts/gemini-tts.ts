@@ -4,7 +4,16 @@ import { join } from "node:path";
 import { adjustVoiceAudio, probeDurationMs } from "../media/ffmpeg";
 import { estimateWordTimings } from "../media/timing";
 import type { TTSProvider, TTSRequest, TTSResult } from "./provider";
-import { GEMINI_CASUAL_VOICE } from "./voices";
+import {
+  GEMINI_BALI_VOICE,
+  GEMINI_BANDUNG_VOICE,
+  GEMINI_CASUAL_VOICE,
+  GEMINI_MAKASSAR_VOICE,
+  GEMINI_MALANG_VOICE,
+  GEMINI_MEDAN_VOICE,
+  GEMINI_SEMARANG_VOICE,
+  GEMINI_SURABAYA_VOICE,
+} from "./voices";
 
 /** Gemini free-tier TTS model used for the casual Jakarta voice. */
 export const DEFAULT_GEMINI_TTS_MODEL = "gemini-3.8-flash-lite-tts";
@@ -14,6 +23,24 @@ const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models
 /** Style prompt for everyday Jakarta talk, not formal news reading. */
 export const GEMINI_CASUAL_STYLE =
   "Casual, cheerful Jakarta tone, like talking with a close friend. Relaxed, friendly, and lively everyday Indonesian speech, not formal news reading.";
+
+export const GEMINI_REGIONAL_STYLES: Record<string, string> = {
+  [GEMINI_CASUAL_VOICE]: GEMINI_CASUAL_STYLE,
+  [GEMINI_SURABAYA_VOICE]: "Casual Surabaya tone, faster and direct, like talking with a close friend.",
+  [GEMINI_MALANG_VOICE]: "Casual Malang tone, relaxed and direct, like talking with a close friend.",
+  [GEMINI_BANDUNG_VOICE]: "Casual Bandung tone, soft Sundanese flavor, like talking with a close friend.",
+  [GEMINI_SEMARANG_VOICE]: "Casual Semarang tone, calm Central Java style, like talking with a close friend.",
+  [GEMINI_MEDAN_VOICE]: "Casual Medan tone, fast and energetic, like talking with a close friend.",
+  [GEMINI_MAKASSAR_VOICE]: "Casual Makassar tone, firm and friendly, like talking with a close friend.",
+  [GEMINI_BALI_VOICE]: "Casual Bali tone, relaxed and friendly, like talking with a close friend.",
+};
+
+export function geminiStyleForVoice(voice: string | undefined): string {
+  if (voice && Object.prototype.hasOwnProperty.call(GEMINI_REGIONAL_STYLES, voice)) {
+    return GEMINI_REGIONAL_STYLES[voice];
+  }
+  return GEMINI_CASUAL_STYLE;
+}
 
 /** Wrap headerless 16-bit little-endian mono PCM in a WAV container. */
 export function wrapPcmAsWav(pcm: Buffer, sampleRate = 24000, channels = 1): Buffer {
@@ -80,7 +107,7 @@ export class GeminiTtsProvider implements TTSProvider {
           parts: [
             {
               text: request.text,
-              speech_metadata: { style: GEMINI_CASUAL_STYLE },
+              speech_metadata: { style: geminiStyleForVoice(request.voice) },
             },
           ],
         },

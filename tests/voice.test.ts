@@ -24,7 +24,14 @@ import {
 import { getPronunciations, savePronunciations } from "../src/lib/tts/pronunciation-store";
 import { GEMINI_CASUAL_STYLE, wrapPcmAsWav } from "../src/lib/tts/gemini-tts";
 import {
+  GEMINI_BALI_VOICE,
+  GEMINI_BANDUNG_VOICE,
   GEMINI_CASUAL_VOICE,
+  GEMINI_MAKASSAR_VOICE,
+  GEMINI_MALANG_VOICE,
+  GEMINI_MEDAN_VOICE,
+  GEMINI_SEMARANG_VOICE,
+  GEMINI_SURABAYA_VOICE,
   GOOGLE_TRANSLATE_VOICE,
   isGeminiTtsVoice,
   isKnownVoice,
@@ -122,11 +129,20 @@ describe("speech settings and voice catalogue", () => {
       "id-ID-ArdiNeural",
       GOOGLE_TRANSLATE_VOICE,
       GEMINI_CASUAL_VOICE,
+      GEMINI_SURABAYA_VOICE,
+      GEMINI_MALANG_VOICE,
+      GEMINI_BANDUNG_VOICE,
+      GEMINI_SEMARANG_VOICE,
+      GEMINI_MEDAN_VOICE,
+      GEMINI_MAKASSAR_VOICE,
+      GEMINI_BALI_VOICE,
     ]);
     expect(isKnownVoice(GOOGLE_TRANSLATE_VOICE)).toBe(true);
     expect(VoiceSchema.parse(GOOGLE_TRANSLATE_VOICE)).toBe(GOOGLE_TRANSLATE_VOICE);
     expect(isKnownVoice(GEMINI_CASUAL_VOICE)).toBe(true);
     expect(isGeminiTtsVoice(GEMINI_CASUAL_VOICE)).toBe(true);
+    expect(isGeminiTtsVoice(GEMINI_SURABAYA_VOICE)).toBe(true);
+    expect(isGeminiTtsVoice(GEMINI_BALI_VOICE)).toBe(true);
     expect(isGeminiTtsVoice("id-ID-GadisNeural")).toBe(false);
     expect(VoiceSchema.parse(GEMINI_CASUAL_VOICE)).toBe(GEMINI_CASUAL_VOICE);
     expect(GEMINI_CASUAL_STYLE).toContain("Casual");
