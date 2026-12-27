@@ -1,5 +1,12 @@
 import type { ProjectDto } from "../api/types";
 import { DEFAULT_MUSIC_VOLUME, DEFAULT_SFX_VOLUME } from "../media/audio-settings";
+import { DEFAULT_TONE } from "./tone";
+import {
+  DEFAULT_SCENE_PAUSE_MS,
+  DEFAULT_SENTENCE_PAUSE_MS,
+  DEFAULT_SPEECH_PITCH,
+  DEFAULT_SPEECH_RATE,
+} from "../media/voice-settings";
 
 export interface EditableScene {
   key: string;
@@ -209,18 +216,28 @@ export interface DraftProjectSettings {
   musicVolume: number;
   sfxVolume: number;
   style: string;
+  tone: string;
   aspectRatio: string;
   voice: string;
+  speechRate: number;
+  speechPitch: number;
+  sentencePauseMs: number;
+  scenePauseMs: number;
 }
 
 export function projectSignature(project: ProjectDto): string {
   return stableStringify({
     title: project.title,
     style: project.style,
+    tone: project.tone ?? DEFAULT_TONE,
     aspectRatio: project.aspectRatio,
     voice: project.voice,
     musicVolume: project.musicVolume,
     sfxVolume: project.sfxVolume,
+    speechRate: project.speechRate ?? DEFAULT_SPEECH_RATE,
+    speechPitch: project.speechPitch ?? DEFAULT_SPEECH_PITCH,
+    sentencePauseMs: project.sentencePauseMs ?? DEFAULT_SENTENCE_PAUSE_MS,
+    scenePauseMs: project.scenePauseMs ?? DEFAULT_SCENE_PAUSE_MS,
     scenes: project.scenes.map((scene) => ({
       templateId: scene.templateId,
       narration: scene.narration,
@@ -239,10 +256,15 @@ export function draftSignature(
   return stableStringify({
     title,
     style: settings.style,
+    tone: settings.tone,
     aspectRatio: settings.aspectRatio,
     voice: settings.voice,
     musicVolume: settings.musicVolume,
     sfxVolume: settings.sfxVolume,
+    speechRate: settings.speechRate,
+    speechPitch: settings.speechPitch,
+    sentencePauseMs: settings.sentencePauseMs,
+    scenePauseMs: settings.scenePauseMs,
     scenes: buildScenePayload(editable, settings.style).map(({ id: _id, ...scene }) => scene),
   });
 }
@@ -258,8 +280,13 @@ export function isDraftDirty(
     musicVolume: settings?.musicVolume ?? project.musicVolume,
     sfxVolume: settings?.sfxVolume ?? project.sfxVolume,
     style: settings?.style ?? project.style,
+    tone: settings?.tone ?? project.tone ?? DEFAULT_TONE,
     aspectRatio: settings?.aspectRatio ?? project.aspectRatio,
     voice: settings?.voice ?? project.voice,
+    speechRate: settings?.speechRate ?? project.speechRate ?? DEFAULT_SPEECH_RATE,
+    speechPitch: settings?.speechPitch ?? project.speechPitch ?? DEFAULT_SPEECH_PITCH,
+    sentencePauseMs: settings?.sentencePauseMs ?? project.sentencePauseMs ?? DEFAULT_SENTENCE_PAUSE_MS,
+    scenePauseMs: settings?.scenePauseMs ?? project.scenePauseMs ?? DEFAULT_SCENE_PAUSE_MS,
   };
   return draftSignature(title, editable, resolved) !== projectSignature(project);
 }

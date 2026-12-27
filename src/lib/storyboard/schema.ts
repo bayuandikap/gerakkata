@@ -1,13 +1,26 @@
 import { z } from "zod";
+import { DEFAULT_STYLE_ID, resolveStyleId } from "../styles/registry";
+import { DEFAULT_TONE, ToneSchema, type Tone } from "./tone";
+
+export { DEFAULT_TONE, ToneSchema };
+export type { Tone };
 
 export const SfxCueSchema = z.enum(["none", "pop", "whoosh", "ding", "impact", "transition"]);
-export const ThemeSchema = z.enum(["clean", "bold", "calm"]);
+
+/**
+ * Style ids are data-driven (see src/lib/styles/data/*.json). Any unknown or
+ * missing style value falls back to "clean" so old JSON keeps working.
+ */
+export const ThemeSchema = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() ? value : DEFAULT_STYLE_ID),
+  z.string().transform((value) => resolveStyleId(value)),
+);
 export const AspectRatioSchema = z.enum(["9:16", "16:9"]);
 export const LanguageSchema = z.enum(["id", "en"]);
 export const DurationSchema = z.union([z.literal(30), z.literal(60), z.literal(90)]);
 
 export type SfxCue = z.infer<typeof SfxCueSchema>;
-export type ThemeId = z.infer<typeof ThemeSchema>;
+export type ThemeId = string;
 export type AspectRatio = z.infer<typeof AspectRatioSchema>;
 export type Language = z.infer<typeof LanguageSchema>;
 

@@ -5,6 +5,8 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { buildStyleCss, buildStyleRuntimeScript } from "../src/lib/styles/render";
+import { getStyle } from "../src/lib/styles/registry";
 
 const ROOT = process.cwd();
 // HyperFrames requires >= 1 GB free at its working directory. $HOME only has 5 GB,
@@ -69,6 +71,7 @@ function main(): void {
   }
   fs.copyFileSync(gsapSource, path.join(WORK_DIR, "gsap.min.js"));
 
+  const style = getStyle("clean");
   const template = fs.readFileSync(path.join(ROOT, "templates", "title-hook.html"), "utf8");
   const html = template
     .replaceAll("{{WIDTH}}", String(WIDTH))
@@ -77,9 +80,11 @@ function main(): void {
     .replaceAll("{{SCALE}}", String(SCALE))
     .replaceAll("{{OFFSET_X}}", "0")
     .replaceAll("{{OFFSET_Y}}", "0")
-    .replaceAll("{{BG}}", "#0F172A")
-    .replaceAll("{{ACCENT}}", "#38BDF8")
-    .replaceAll("{{TEXT}}", "#F8FAFC")
+    .replaceAll("{{BG}}", style.colors.bg)
+    .replaceAll("{{ACCENT}}", style.colors.accent)
+    .replaceAll("{{TEXT}}", style.colors.text)
+    .replaceAll("{{STYLE_CSS}}", buildStyleCss(style))
+    .replaceAll("{{STYLE_RUNTIME}}", buildStyleRuntimeScript(style))
     .replaceAll("{{GSAP_SRC}}", "./gsap.min.js")
     .replaceAll("{{HEADLINE}}", escapeHtml("Satu ide, jadi video yang bergerak."))
     .replaceAll("{{SUBHEADLINE}}", escapeHtml("Uji alur render HyperFrames di Cloud Shell."));

@@ -12,6 +12,7 @@
         --text: {{TEXT}};
         --scale: {{SCALE}};
       }
+{{STYLE_CSS}}
       * { box-sizing: border-box; }
       html, body {
         margin: 0;
@@ -20,7 +21,7 @@
         height: {{HEIGHT}}px;
         overflow: hidden;
         background: var(--bg);
-        font-family: "Noto Sans", "DejaVu Sans", sans-serif;
+        font-family: var(--font-body);
         color: var(--text);
       }
       #stage { position: relative; width: {{WIDTH}}px; height: {{HEIGHT}}px; overflow: hidden; }
@@ -105,10 +106,12 @@
         </div>
         <div class="footer-mark" id="footer-mark">Ide jadi gerak</div>
       </div>
+      <div id="gk-transition"></div>
     </div>
 
+    {{STYLE_RUNTIME}}
     <script>
-      const timeline = gsap.timeline({ paused: true });
+      const timeline = createStyledTimeline();
       timeline.fromTo("#quote-mark", { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 0.22, duration: 0.9, ease: "power2.out" }, 0);
       timeline.fromTo("#quote", { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.75, ease: "power3.out" }, 0.2);
       timeline.fromTo("#accent-bar", { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "power3.out" }, 0.65);

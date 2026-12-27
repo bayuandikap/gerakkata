@@ -1,0 +1,66 @@
+{
+  "id": "whiteboard",
+  "label": "Papan Tulis",
+  "category": "Kreatif",
+  "description": "Kertas krem bergaris dengan tinta merah dan font serif seperti catatan kelas.",
+  "tags": [
+    "putih",
+    "kertas",
+    "tulis",
+    "kelas",
+    "serif",
+    "merah"
+  ],
+  "order": 10,
+  "radius": 6,
+  "colors": {
+    "bg": "#F7F4EA",
+    "bgAlt": "#FFFDF5",
+    "accent": "#E11D48",
+    "accentText": "#FFFFFF",
+    "text": "#1F2937",
+    "muted": "#4B5563",
+    "surface": "rgba(17,24,39,0.05)",
+    "border": "rgba(17,24,39,0.18)",
+    "transition": "#E11D48"
+  },
+  "fonts": {
+    "heading": "Noto Serif",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "lines",
+    "size": 44,
+    "opacity": 0.14,
+    "color": "#1F2937",
+    "glow": false
+  },
+  "motion": {
+    "tempo": 1.05,
+    "ease": "power1.out",
+    "entrance": "fade",
+    "stagger": 0.9
+  },
+  "transition": {
+    "type": "wipe",
+    "durationMs": 320
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 29,
+    "color": "#111827",
+    "highlight": "#E11D48",
+    "outline": "#FFFFFF",
+    "outlineWidth": 6,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": true,
+    "marginV": 200,
+    "marginH": 28
+  },
+  "musicMood": "acoustic",
+  "sfxSet": "marker"
+}

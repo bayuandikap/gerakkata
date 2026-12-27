@@ -1,3 +1,4 @@
+import { resolveStyleId } from "../styles/registry";
 import type { JobDto } from "./types";
 
 interface JobRecord {
@@ -42,9 +43,14 @@ export function serializeProject(project: {
   durationSec: number;
   aspectRatio: string;
   style: string;
+  tone: string;
   voice: string;
   musicVolume: number;
   sfxVolume: number;
+  speechRate: number;
+  speechPitch: number;
+  sentencePauseMs: number;
+  scenePauseMs: number;
   status: string;
   createdAt: Date;
   updatedAt: Date;
@@ -70,10 +76,15 @@ export function serializeProject(project: {
     language: project.language,
     durationSec: project.durationSec,
     aspectRatio: project.aspectRatio,
-    style: project.style,
+    style: resolveStyleId(project.style),
+    tone: project.tone,
     voice: project.voice,
     musicVolume: project.musicVolume,
     sfxVolume: project.sfxVolume,
+    speechRate: project.speechRate,
+    speechPitch: project.speechPitch,
+    sentencePauseMs: project.sentencePauseMs,
+    scenePauseMs: project.scenePauseMs,
     status: project.status,
     createdAt: project.createdAt.toISOString(),
     updatedAt: project.updatedAt.toISOString(),

@@ -1,0 +1,67 @@
+{
+  "id": "data",
+  "label": "Data Story",
+  "category": "Tegas",
+  "description": "Navy gelap, aksen amber, angka monospaced, dan gerak presisi seperti laporan data.",
+  "tags": [
+    "navy",
+    "amber",
+    "angka",
+    "mono",
+    "data",
+    "presisi",
+    "grafik"
+  ],
+  "order": 31,
+  "radius": 6,
+  "colors": {
+    "bg": "#0B1220",
+    "bgAlt": "#111C2E",
+    "accent": "#F59E0B",
+    "accentText": "#1A1205",
+    "text": "#F1F5F9",
+    "muted": "#94A3B8",
+    "surface": "rgba(245,158,11,0.08)",
+    "border": "rgba(245,158,11,0.32)",
+    "transition": "#F59E0B"
+  },
+  "fonts": {
+    "heading": "DejaVu Sans Mono",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "grid",
+    "size": 36,
+    "opacity": 0.14,
+    "color": "#F59E0B",
+    "glow": false
+  },
+  "motion": {
+    "tempo": 1.15,
+    "ease": "power2.inOut",
+    "entrance": "slide",
+    "stagger": 0.8
+  },
+  "transition": {
+    "type": "slide",
+    "durationMs": 300
+  },
+  "subtitle": {
+    "font": "DejaVu Sans Mono",
+    "fontSize": 27,
+    "color": "#F1F5F9",
+    "highlight": "#FBBF24",
+    "outline": "#0B1220",
+    "outlineWidth": 3,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0.3,
+    "box": false,
+    "marginV": 205,
+    "marginH": 34
+  },
+  "musicMood": "data",
+  "sfxSet": "data"
+}

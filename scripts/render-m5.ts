@@ -25,15 +25,16 @@ import {
   type Storyboard,
 } from "../src/lib/storyboard/schema";
 import { generateStoryboard } from "../src/lib/storyboard/service";
+import { DEFAULT_VOICE, VOICE_IDS, isKnownVoice } from "../src/lib/tts/voices";
 
 interface CliArgs {
   idea: string;
   file?: string;
   durationSec: 30 | 60 | 90;
   aspectRatio: "9:16" | "16:9";
-  style: "clean" | "bold" | "calm";
+  style: string;
   language: "id" | "en";
-  voice: "id-ID-GadisNeural" | "id-ID-ArdiNeural";
+  voice: (typeof VOICE_IDS)[number];
   quality: "test" | "full";
 }
 
@@ -53,9 +54,9 @@ function parseArgs(argv: string[]): CliArgs {
   if (quality !== "test" && quality !== "full") {
     throw new Error(`--quality must be "test" or "full" (got ${quality})`);
   }
-  const voice = flags.voice ?? "id-ID-GadisNeural";
-  if (voice !== "id-ID-GadisNeural" && voice !== "id-ID-ArdiNeural") {
-    throw new Error(`--voice must be "id-ID-GadisNeural" or "id-ID-ArdiNeural" (got ${voice})`);
+  const voice = flags.voice ?? DEFAULT_VOICE;
+  if (!isKnownVoice(voice)) {
+    throw new Error(`--voice must be one of ${VOICE_IDS.join(", ")} (got ${voice})`);
   }
   const args: CliArgs = {
     idea: positional.join(" ").trim(),

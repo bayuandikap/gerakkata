@@ -1,0 +1,66 @@
+{
+  "id": "swiss",
+  "label": "Swiss Grid",
+  "category": "Tegas",
+  "description": "Putih bersih, grid hitam, aksen merah, dan tipografi tegas tanpa sudut bulat.",
+  "tags": [
+    "putih",
+    "hitam",
+    "merah",
+    "grid",
+    "tegas",
+    "minimal"
+  ],
+  "order": 20,
+  "radius": 0,
+  "colors": {
+    "bg": "#F5F5F0",
+    "bgAlt": "#FFFFFF",
+    "accent": "#E11D1D",
+    "accentText": "#FFFFFF",
+    "text": "#0A0A0A",
+    "muted": "#444444",
+    "surface": "rgba(0,0,0,0.04)",
+    "border": "rgba(0,0,0,0.85)",
+    "transition": "#E11D1D"
+  },
+  "fonts": {
+    "heading": "DejaVu Sans",
+    "body": "DejaVu Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "grid",
+    "size": 48,
+    "opacity": 0.12,
+    "color": "#0A0A0A",
+    "glow": false
+  },
+  "motion": {
+    "tempo": 1.35,
+    "ease": "power4.out",
+    "entrance": "snap",
+    "stagger": 0.7
+  },
+  "transition": {
+    "type": "slide",
+    "durationMs": 260
+  },
+  "subtitle": {
+    "font": "DejaVu Sans",
+    "fontSize": 30,
+    "color": "#FFFFFF",
+    "highlight": "#FF3B30",
+    "outline": "#000000",
+    "outlineWidth": 3,
+    "bold": true,
+    "italic": false,
+    "uppercase": true,
+    "letterSpacing": 1,
+    "box": false,
+    "marginV": 195,
+    "marginH": 48
+  },
+  "musicMood": "swiss",
+  "sfxSet": "swiss"
+}

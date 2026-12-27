@@ -1,7 +1,13 @@
 import type { z } from "zod";
 import type { LLMProvider } from "../llm/provider";
-import { narrationGuidance, type StoryboardRequest } from "./prompt";
-import { StoryboardSchema, normalizeLanguage, type Storyboard } from "./schema";
+import {
+  findBannedPhrases,
+  narrationGuidance,
+  type SceneRegenerateRequest,
+  type StoryboardRequest,
+} from "./prompt";
+import { resolveStyleId } from "../styles/registry";
+import { SceneSchema, StoryboardSchema, normalizeLanguage, type Scene, type Storyboard } from "./schema";
 
 export interface GenerateStoryboardOptions {
   provider: LLMProvider;
@@ -20,6 +26,21 @@ export function extractJson(raw: string): string {
   return match ? match[1].trim() : trimmed;
 }
 
+function collectTextValues(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(collectTextValues);
+  if (value && typeof value === "object") return Object.values(value as Record<string, unknown>).flatMap(collectTextValues);
+  return [];
+}
+
+export function findStoryboardBannedPhrases(storyboard: Pick<Storyboard, "title" | "scenes">): string[] {
+  const texts = [storyboard.title];
+  for (const scene of storyboard.scenes) {
+    texts.push(scene.narration, ...collectTextValues(scene.onScreenText));
+  }
+  return Array.from(new Set(texts.flatMap(findBannedPhrases)));
+}
+
 export function formatZodIssues(error: z.ZodError): string {
   return error.issues
     .slice(0, 8)
@@ -34,11 +55,12 @@ export function formatZodIssues(error: z.ZodError): string {
 export function normalizeStoryboardMetadata(json: unknown, request: StoryboardRequest): unknown {
   if (json === null || typeof json !== "object" || Array.isArray(json)) return json;
   const record = json as Record<string, unknown>;
+  const style = resolveStyleId(request.style);
   return {
     ...record,
     language: normalizeLanguage(record.language, request.language),
     aspectRatio: request.aspectRatio,
-    style: request.style,
+    style,
   };
 }
 
@@ -89,12 +111,23 @@ export async function generateStoryboard(
     }
 
     // Align top-level metadata with the user's request so the editor cannot drift.
+    const requestedStyle = resolveStyleId(request.style);
     const storyboard: Storyboard = {
       ...parsed.data,
       language: request.language,
       aspectRatio: request.aspectRatio,
-      style: request.style,
+      style: requestedStyle,
     };
+
+    const banned = findStoryboardBannedPhrases(storyboard);
+    if (banned.length > 0) {
+      lastError = `Banned cliché phrases found: ${banned.join(", ")}`;
+      feedback =
+        `${lastError}. Rewrite every narration/on-screen line to remove those exact cliché phrases ` +
+        `(${banned.join(", ")}) while keeping the same meaning, tone, and JSON schema. ` +
+        `Return the complete corrected JSON object again.`;
+      continue;
+    }
 
     const estimatedSec = estimateStoryboardDurationSec(storyboard);
     const toleranceSec = request.durationSec * 0.1;
@@ -115,4 +148,88 @@ export async function generateStoryboard(
 
 export function validateStoryboardJson(raw: string): Storyboard {
   return StoryboardSchema.parse(JSON.parse(extractJson(raw)));
+}
+
+export interface RegenerateSceneOptions {
+  provider: LLMProvider;
+  maxAttempts?: number;
+}
+
+export interface RegenerateSceneResult {
+  scene: Scene;
+  attempts: number;
+}
+
+/**
+ * Regenerate exactly one draft scene with the LLM, keeping its template and
+ * validating the result with the shared per-scene Zod schema. Invalid JSON,
+ * wrong template, schema errors, and cliché phrases are retried with feedback.
+ */
+export async function regenerateScene(
+  request: SceneRegenerateRequest,
+  options: RegenerateSceneOptions,
+): Promise<RegenerateSceneResult> {
+  const maxAttempts = Math.max(1, options.maxAttempts ?? 3);
+  if (!options.provider.generateScene) {
+    throw new Error("LLM provider tidak mendukung regenerasi satu scene.");
+  }
+  let feedback: string | undefined;
+  let lastError = "Tidak ada percobaan.";
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const raw = await options.provider.generateScene(request, { feedback });
+    let json: unknown;
+    try {
+      json = JSON.parse(extractJson(raw));
+    } catch (error) {
+      lastError = `JSON tidak valid: ${(error as Error).message}`;
+      feedback = `${lastError}. Kembalikan hanya satu objek JSON scene yang valid tanpa teks lain.`;
+      continue;
+    }
+    if (!json || typeof json !== "object" || Array.isArray(json)) {
+      lastError = "Respons bukan objek JSON.";
+      feedback = `${lastError} Kembalikan objek JSON berisi templateId, narration, onScreenText, visualParams, dan sfxCue.`;
+      continue;
+    }
+    const record = json as Record<string, unknown>;
+    if (record.templateId !== undefined && record.templateId !== request.templateId) {
+      lastError = `templateId berubah menjadi "${String(record.templateId)}" (harus tetap "${request.templateId}")`;
+      feedback = `${lastError}. Jangan ganti template; tulis ulang scene dengan template yang sama.`;
+      continue;
+    }
+    const rawVisual =
+      record.visualParams && typeof record.visualParams === "object" && !Array.isArray(record.visualParams)
+        ? (record.visualParams as Record<string, unknown>)
+        : {};
+    const candidate = {
+      id: `scene-${request.sceneIndex}`,
+      templateId: request.templateId,
+      narration: record.narration,
+      onScreenText: record.onScreenText,
+      visualParams: { ...rawVisual, theme: request.style },
+      sfxCue: record.sfxCue ?? request.sfxCue,
+    };
+    const parsed = SceneSchema.safeParse(candidate);
+    if (!parsed.success) {
+      lastError = `Validasi schema gagal: ${formatZodIssues(parsed.error)}`;
+      feedback =
+        `${lastError}. Perbaiki field scene untuk template "${request.templateId}" persis seperti katalog. ` +
+        `Kembalikan objek JSON scene yang sudah benar.`;
+      continue;
+    }
+
+    const banned = [
+      ...findBannedPhrases(parsed.data.narration),
+      ...collectTextValues(parsed.data.onScreenText).flatMap(findBannedPhrases),
+    ];
+    if (banned.length > 0) {
+      lastError = `Frasa klise terlarang: ${Array.from(new Set(banned)).join(", ")}`;
+      feedback = `${lastError}. Ganti kalimatnya tanpa frasa klise tersebut dan pertahankan tone yang sama.`;
+      continue;
+    }
+
+    return { scene: parsed.data, attempts: attempt };
+  }
+
+  throw new Error(`Regenerasi scene gagal setelah ${maxAttempts} percobaan: ${lastError}`);
 }

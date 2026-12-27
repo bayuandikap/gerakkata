@@ -34,9 +34,14 @@ export interface ProjectDto {
   durationSec: number;
   aspectRatio: string;
   style: string;
+  tone?: string;
   voice: string;
   musicVolume: number;
   sfxVolume: number;
+  speechRate?: number;
+  speechPitch?: number;
+  sentencePauseMs?: number;
+  scenePauseMs?: number;
   status: string;
   createdAt: string;
   updatedAt: string;

@@ -12,6 +12,7 @@
         --text: {{TEXT}};
         --scale: {{SCALE}};
       }
+{{STYLE_CSS}}
       * { box-sizing: border-box; }
       html, body {
         margin: 0;
@@ -20,7 +21,7 @@
         height: {{HEIGHT}}px;
         overflow: hidden;
         background: var(--bg);
-        font-family: "Noto Sans", "DejaVu Sans", sans-serif;
+        font-family: var(--font-body);
         color: var(--text);
       }
       #stage { position: relative; width: {{WIDTH}}px; height: {{HEIGHT}}px; overflow: hidden; }
@@ -61,20 +62,20 @@
       .column {
         border-radius: 20px;
         padding: 20px 16px;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid var(--border);
+        background: var(--surface);
         min-height: 270px;
       }
       .column.right {
         border-color: var(--accent);
-        background: rgba(255, 255, 255, 0.09);
+        background: var(--surface);
       }
       .column-label {
         font-size: 22px;
         font-weight: 800;
         margin-bottom: 18px;
         padding-bottom: 12px;
-        border-bottom: 2px solid rgba(255, 255, 255, 0.18);
+        border-bottom: 2px solid var(--border);
       }
       .column.right .column-label { color: var(--accent); border-bottom-color: var(--accent); }
       .points { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
@@ -122,10 +123,12 @@
         </div>
         <div class="footer-mark" id="footer-mark">Ide jadi gerak</div>
       </div>
+      <div id="gk-transition"></div>
     </div>
 
+    {{STYLE_RUNTIME}}
     <script>
-      const timeline = gsap.timeline({ paused: true });
+      const timeline = createStyledTimeline();
       timeline.fromTo("#kicker", { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4, ease: "power3.out" }, 0.08);
       timeline.fromTo("#headline", { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: "power3.out" }, 0.18);
       timeline.fromTo("#col-left", { x: -40, opacity: 0 }, { x: 0, opacity: 1, duration: 0.6, ease: "power3.out" }, 0.42);

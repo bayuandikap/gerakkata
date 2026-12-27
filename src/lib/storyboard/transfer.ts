@@ -3,13 +3,30 @@ import type { PrismaClient } from "../../../generated/prisma/client";
 import { prisma as defaultPrisma } from "../db";
 import { clampAudioVolume, DEFAULT_MUSIC_VOLUME, DEFAULT_SFX_VOLUME } from "../media/audio-settings";
 import {
+  DEFAULT_SCENE_PAUSE_MS,
+  DEFAULT_SENTENCE_PAUSE_MS,
+  DEFAULT_SPEECH_PITCH,
+  DEFAULT_SPEECH_RATE,
+  MAX_SCENE_PAUSE_MS,
+  MAX_SENTENCE_PAUSE_MS,
+  MAX_SPEECH_PITCH,
+  MAX_SPEECH_RATE,
+  MIN_SCENE_PAUSE_MS,
+  MIN_SENTENCE_PAUSE_MS,
+  MIN_SPEECH_PITCH,
+  MIN_SPEECH_RATE,
+  clampSpeechSettings,
+} from "../media/voice-settings";
+import {
   AspectRatioSchema,
   DurationSchema,
   LanguageSchema,
   SceneSchema,
   ThemeSchema,
+  ToneSchema,
   type Scene,
 } from "./schema";
+import { DEFAULT_TONE, resolveTone } from "./tone";
 import { storyboardFromDb, VoiceSchema, type DbProject, type DbScene } from "./project";
 
 export const TRANSFER_FORMAT = "gerakkata.storyboard" as const;
@@ -25,9 +42,14 @@ export const StoryboardTransferSchema = z
     durationSec: DurationSchema,
     aspectRatio: AspectRatioSchema,
     style: ThemeSchema,
+    tone: ToneSchema.default(DEFAULT_TONE),
     voice: VoiceSchema,
     musicVolume: z.number().min(0).max(1).default(DEFAULT_MUSIC_VOLUME),
     sfxVolume: z.number().min(0).max(1).default(DEFAULT_SFX_VOLUME),
+    speechRate: z.number().int().min(MIN_SPEECH_RATE).max(MAX_SPEECH_RATE).default(DEFAULT_SPEECH_RATE),
+    speechPitch: z.number().int().min(MIN_SPEECH_PITCH).max(MAX_SPEECH_PITCH).default(DEFAULT_SPEECH_PITCH),
+    sentencePauseMs: z.number().int().min(MIN_SENTENCE_PAUSE_MS).max(MAX_SENTENCE_PAUSE_MS).default(DEFAULT_SENTENCE_PAUSE_MS),
+    scenePauseMs: z.number().int().min(MIN_SCENE_PAUSE_MS).max(MAX_SCENE_PAUSE_MS).default(DEFAULT_SCENE_PAUSE_MS),
     scenes: z.array(SceneSchema).min(2, "Minimal 2 scene").max(12, "Maksimal 12 scene"),
   })
   .strict();
@@ -55,9 +77,11 @@ export function buildStoryboardTransfer(
     durationSec: project.durationSec,
     aspectRatio: storyboard.aspectRatio,
     style: storyboard.style,
+    tone: resolveTone(project.tone),
     voice: project.voice,
     musicVolume: clampAudioVolume(project.musicVolume, DEFAULT_MUSIC_VOLUME),
     sfxVolume: clampAudioVolume(project.sfxVolume, DEFAULT_SFX_VOLUME),
+    ...clampSpeechSettings(project),
     scenes: storyboard.scenes,
   });
 }
@@ -88,9 +112,14 @@ export async function importStoryboardTransfer(
         durationSec: normalized.durationSec,
         aspectRatio: normalized.aspectRatio,
         style: normalized.style,
+        tone: normalized.tone,
         voice: normalized.voice,
         musicVolume: normalized.musicVolume,
         sfxVolume: normalized.sfxVolume,
+        speechRate: normalized.speechRate,
+        speechPitch: normalized.speechPitch,
+        sentencePauseMs: normalized.sentencePauseMs,
+        scenePauseMs: normalized.scenePauseMs,
         status: "draft",
       },
     });

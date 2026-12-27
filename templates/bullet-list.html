@@ -12,6 +12,7 @@
         --text: {{TEXT}};
         --scale: {{SCALE}};
       }
+{{STYLE_CSS}}
       * { box-sizing: border-box; }
       html, body {
         margin: 0;
@@ -20,7 +21,7 @@
         height: {{HEIGHT}}px;
         overflow: hidden;
         background: var(--bg);
-        font-family: "Noto Sans", "DejaVu Sans", sans-serif;
+        font-family: var(--font-body);
         color: var(--text);
       }
       #stage { position: relative; width: {{WIDTH}}px; height: {{HEIGHT}}px; overflow: hidden; }
@@ -72,8 +73,8 @@
         gap: 16px;
         padding: 18px 20px;
         border-radius: 18px;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid var(--border);
+        background: var(--surface);
         font-size: 26px;
         line-height: 1.25;
         font-weight: 600;
@@ -84,7 +85,7 @@
         height: 34px;
         border-radius: 10px;
         background: var(--accent);
-        color: #08121f;
+        color: var(--accent-text);
         display: grid;
         place-items: center;
         font-size: 18px;
@@ -123,10 +124,12 @@
         </div>
         <div class="footer-mark" id="footer-mark">Ide jadi gerak</div>
       </div>
+      <div id="gk-transition"></div>
     </div>
 
+    {{STYLE_RUNTIME}}
     <script>
-      const timeline = gsap.timeline({ paused: true });
+      const timeline = createStyledTimeline();
       timeline.fromTo("#glow-a", { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 0.14, duration: 1.2, ease: "power2.out" }, 0);
       timeline.fromTo("#kicker", { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: "power3.out" }, 0.08);
       timeline.fromTo("#headline", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, ease: "power3.out" }, 0.2);

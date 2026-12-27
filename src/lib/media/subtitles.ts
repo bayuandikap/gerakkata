@@ -1,4 +1,7 @@
+import type { StyleDefinition } from "../styles/schema";
 import type { AbsoluteWordTiming } from "./timing";
+
+export type SubtitleStyleOptions = StyleDefinition["subtitle"];
 
 export interface AssSubtitleOptions {
   width: number;
@@ -6,6 +9,8 @@ export interface AssSubtitleOptions {
   words: AbsoluteWordTiming[];
   /** Highlight color in #RRGGBB format. */
   highlightColor?: string;
+  /** Style-registry subtitle look (font, colors, box, margins, case). */
+  subtitleStyle?: SubtitleStyleOptions;
   maxLineChars?: number;
   maxWordsPerLine?: number;
 }
@@ -32,6 +37,16 @@ function hexToAssColor(hex: string): string {
   const g = clean.slice(2, 4);
   const b = clean.slice(4, 6);
   return `&H${b}${g}${r}&`;
+}
+
+/** Convert #RRGGBB to the style-line format &H00BBGGRR (opaque). */
+function hexToAssStyleColor(hex: string): string {
+  const clean = hex.replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return "&H00FFFFFF";
+  const r = clean.slice(0, 2);
+  const g = clean.slice(2, 4);
+  const b = clean.slice(4, 6);
+  return `&H00${b}${g}${r}`;
 }
 
 function chunkWords(words: AbsoluteWordTiming[], maxLineChars: number, maxWordsPerLine: number): AbsoluteWordTiming[][] {
@@ -61,28 +76,54 @@ function chunkWords(words: AbsoluteWordTiming[], maxLineChars: number, maxWordsP
 
 /**
  * Generate an ASS subtitle script with word-by-word highlighting.
- * The active word is styled in the theme accent color; surrounding words stay white.
+ * The active word uses the style highlight color; surrounding words keep the
+ * style-primary color. Font, box background, casing and margins come from the
+ * style registry so every visual style renders distinct subtitles.
  */
 export function generateWordHighlightAss(options: AssSubtitleOptions): string {
-  const {
-    width,
-    height,
-    words,
-    highlightColor = "#38BDF8",
-    maxLineChars,
-    maxWordsPerLine,
-  } = options;
+  const { width, height, words, subtitleStyle, maxLineChars, maxWordsPerLine } = options;
   const landscape = width > height;
+  const style = subtitleStyle;
+
+  const font = style?.font ?? "Noto Sans";
+  const baseFontSize = style?.fontSize ?? 30;
+  const primaryColor = style?.color ?? "#FFFFFF";
+  const highlightColor = style?.highlight ?? options.highlightColor ?? "#38BDF8";
+  const outlineColor = style?.outline ?? "#111820";
+  const outlineWidthBase = style?.outlineWidth ?? 2;
+  const bold = style?.bold ?? true;
+  const italic = style?.italic ?? false;
+  const uppercase = style?.uppercase ?? false;
+  const letterSpacingBase = style?.letterSpacing ?? 0;
+  const box = style?.box ?? false;
 
   // Portrait is designed at 540x960 (scale from width); landscape at 960x540
   // (scale from height), so 540p test and 1080p full renders share proportions.
   const scale = landscape ? height / 540 : width / 540;
-  const fontSize = Math.round(30 * scale);
-  const outline = Math.max(1, Math.round(2 * scale));
-  const marginV = Math.round((landscape ? 48 : 210) * scale);
-  const marginL = Math.round((landscape ? 64 : 36) * scale);
-  const marginR = Math.round((landscape ? 64 : 36) * scale);
-  const accent = hexToAssColor(highlightColor);
+  const fontSize = Math.round(baseFontSize * scale);
+  const outline =
+    outlineWidthBase <= 0 ? 0 : Math.max(1, Math.round(outlineWidthBase * scale));
+  // Margin values in the registry are tuned for 540x960 (9:16) or 960x540
+  // (16:9) and then scaled for the output resolution. Legacy (no style) values
+  // keep the original 210/48 portrait/landscape and 36/64 horizontal margins.
+  const baseMarginV = style
+    ? (style.marginV * (landscape ? 48 : 210)) / 210
+    : landscape
+      ? 48
+      : 210;
+  const baseMarginH = style
+    ? (style.marginH * (landscape ? 64 : 36)) / 36
+    : landscape
+      ? 64
+      : 36;
+  const scaledMarginV = Math.round(baseMarginV * scale);
+  const scaledMarginH = Math.round(baseMarginH * scale);
+  const spacing = Math.round(letterSpacingBase * scale * 10) / 10;
+
+  const primaryAss = hexToAssStyleColor(primaryColor);
+  const highlightAss = hexToAssColor(highlightColor);
+  const outlineAss = hexToAssStyleColor(box ? outlineColor : outlineColor);
+  const primaryReset = `{\\c${primaryAss}&\\b${bold ? 1 : 0}}`;
 
   const header = [
     "[Script Info]",
@@ -95,7 +136,7 @@ export function generateWordHighlightAss(options: AssSubtitleOptions): string {
     "",
     "[V4+ Styles]",
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-    `Style: Default,Noto Sans,${fontSize},&H00FFFFFF,&H000000FF,&H00111820,&H80000000,-1,0,0,0,100,100,0,0,1,${outline},0,2,${marginL},${marginR},${marginV},1`,
+    `Style: Default,${font},${fontSize},${primaryAss},&H000000FF,${outlineAss},&H80000000,${bold ? -1 : 0},${italic ? -1 : 0},0,0,100,100,${spacing},0,${box ? 3 : 1},${outline},0,2,${scaledMarginH},${scaledMarginH},${scaledMarginV},1`,
     "",
     "[Events]",
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -103,6 +144,7 @@ export function generateWordHighlightAss(options: AssSubtitleOptions): string {
 
   const lines = chunkWords(words, maxLineChars ?? (landscape ? 64 : 42), maxWordsPerLine ?? (landscape ? 10 : 7));
   const events: string[] = [];
+  const display = (value: string) => (uppercase ? value.toUpperCase() : value);
 
   for (const line of lines) {
     const lineEnd = line[line.length - 1].endMs;
@@ -114,8 +156,8 @@ export function generateWordHighlightAss(options: AssSubtitleOptions): string {
       const text = line
         .map((word, index) =>
           index === i
-            ? `{\\c${accent}\\b1}${escapeAssText(word.word)}{\\c&H00FFFFFF&\\b-1}`
-            : escapeAssText(word.word),
+            ? `{\\c${highlightAss}\\b1}${escapeAssText(display(word.word))}${primaryReset}`
+            : escapeAssText(display(word.word)),
         )
         .join(" ");
       events.push(`Dialogue: 0,${assTime(startMs)},${assTime(endMs)},Default,,0,0,0,,${text}`);
