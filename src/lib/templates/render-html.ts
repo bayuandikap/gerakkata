@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { withFontConfig } from "../media/fonts";
 import { normalizeRenderQuality, type RenderQuality } from "../media/resolution";
 import { TEMPLATE_IDS, type TemplateId } from "../storyboard/schema";
 import { buildStyleCss, buildStyleRuntimeScript } from "../styles/render";
@@ -170,7 +171,7 @@ export function renderComposition(options: RenderCompositionOptions): void {
   fs.writeFileSync(path.join(options.workingDir, "composition.html"), options.html, "utf8");
 
   const cliEntry = path.join(root, "node_modules", "hyperframes", "bin", "hyperframes.mjs");
-  const env = withChromeLibraryPath({ ...process.env });
+  const env = withFontConfig(withChromeLibraryPath({ ...process.env }));
   const chromePath = resolveChromePath();
   if (chromePath) {
     env.HYPERFRAMES_BROWSER_PATH = chromePath;

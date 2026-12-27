@@ -1,5 +1,6 @@
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
+import { withFontConfig } from "./fonts";
 
 const execFileAsync = promisify(execFile);
 
@@ -297,34 +298,38 @@ export interface BurnSubtitlesOptions {
 /** Burn ASS word-highlight subtitles into the video and mux the mixed audio. */
 export async function burnSubtitles(options: BurnSubtitlesOptions): Promise<void> {
   const { videoPath, audioPath, subtitlePath, outputPath, crf = 20 } = options;
-  await execFileAsync("ffmpeg", [
-    "-y",
-    "-hide_banner",
-    "-loglevel",
-    "error",
-    "-i",
-    videoPath,
-    "-i",
-    audioPath,
-    "-vf",
-    `ass=${escapeFilterPath(subtitlePath)}`,
-    "-c:v",
-    "libx264",
-    "-preset",
-    "veryfast",
-    "-crf",
-    String(crf),
-    "-pix_fmt",
-    "yuv420p",
-    "-c:a",
-    "aac",
-    "-b:a",
-    "128k",
-    "-movflags",
-    "+faststart",
-    "-shortest",
-    outputPath,
-  ]);
+  await execFileAsync(
+    "ffmpeg",
+    [
+      "-y",
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-i",
+      videoPath,
+      "-i",
+      audioPath,
+      "-vf",
+      `ass=${escapeFilterPath(subtitlePath)}`,
+      "-c:v",
+      "libx264",
+      "-preset",
+      "veryfast",
+      "-crf",
+      String(crf),
+      "-pix_fmt",
+      "yuv420p",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "128k",
+      "-movflags",
+      "+faststart",
+      "-shortest",
+      outputPath,
+    ],
+    { env: withFontConfig(process.env) },
+  );
 }
 
 /** Concatenate silent video segments sharing the same resolution and frame rate. */

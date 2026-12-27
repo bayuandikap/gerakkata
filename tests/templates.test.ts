@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { withFontConfig, writeUserFontConfig } from "../src/lib/media/fonts";
 import { defaultRenderQuality, getResolution, normalizeRenderQuality } from "../src/lib/media/resolution";
 import { StoryboardSchema, type Scene, type Storyboard } from "../src/lib/storyboard/schema";
 import {
@@ -262,6 +263,36 @@ describe("approved templates", () => {
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(html).not.toContain("<script>alert(1)</script>");
     expect(html).toContain("A &amp; B");
+  });
+});
+
+describe("Font config path", () => {
+  it("sets FONTCONFIG_FILE when a user-space font config is needed", () => {
+    const env = withFontConfig({ NODE_ENV: "test" }, "/home/u/.cache/gerakkata/fonts.conf");
+    expect(env.FONTCONFIG_FILE).toBe("/home/u/.cache/gerakkata/fonts.conf");
+    expect(
+      withFontConfig({ NODE_ENV: "test", FONTCONFIG_FILE: "/home/u/.cache/gerakkata/fonts.conf" }, "/home/u/.cache/gerakkata/fonts.conf")
+        .FONTCONFIG_FILE,
+    ).toBe("/home/u/.cache/gerakkata/fonts.conf");
+    expect(withFontConfig({ NODE_ENV: "test" }, undefined).FONTCONFIG_FILE).toBeUndefined();
+  });
+
+  it("writes a config that points fontconfig at HOME/.fonts", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "gerakkata-fonts-&-"));
+    try {
+      expect(writeUserFontConfig(home)).toBeUndefined();
+      const fontsDir = path.join(home, ".fonts");
+      fs.mkdirSync(fontsDir, { recursive: true });
+      const conf = writeUserFontConfig(home);
+      expect(conf).toBe(path.join(home, ".cache", "gerakkata", "fonts.conf"));
+      const xml = fs.readFileSync(conf!, "utf8");
+      expect(xml).toContain(`<dir>${fontsDir.replaceAll("&", "&amp;")}</dir>`);
+      expect(xml).toContain(
+        `<cachedir>${path.join(home, ".cache", "fontconfig").replaceAll("&", "&amp;")}</cachedir>`,
+      );
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
   });
 });
 
