@@ -17,8 +17,8 @@ Urutan port: batch 5, mulai dari gaya 2D ringan yang cocok untuk explainer, lalu
 | 6 | `kino-montage` | Constructivist Montage | Edit & Documentary · 剪辑纪实 | todo |  |
 | 7 | `telestrator` | Sports Telestrator | Edit & Documentary · 剪辑纪实 | todo |  |
 | 8 | `news-package` | Broadcast News Package | Edit & Documentary · 剪辑纪实 | todo |  |
-| 9 | `crayon-book` | Crayon Picture Book | Painting & Illustration · 绘画插画 | todo |  |
-| 10 | `watercolor` | Watercolor Brush | Painting & Illustration · 绘画插画 | todo |  |
+| 9 | `crayon-book` | Crayon Picture Book | Painting & Illustration · 绘画插画 | done | Batch 3: light 2D explainer |
+| 10 | `watercolor` | Watercolor Brush | Painting & Illustration · 绘画插画 | done | Batch 3: light 2D explainer |
 | 11 | `impasto` | Impasto Oil Painting | Painting & Illustration · 绘画插画 | todo |  |
 | 12 | `urban-sketch` | Urban Sketch · Pen & Wash | Painting & Illustration · 绘画插画 | done | Batch 2: light 2D explainer |
 | 13 | `colored-pencil` | Colored-Pencil Science Illustration | Painting & Illustration · 绘画插画 | done | Batch 1: light 2D explainer |
@@ -44,16 +44,16 @@ Urutan port: batch 5, mulai dari gaya 2D ringan yang cocok untuk explainer, lalu
 | 33 | `printed-long-take` | Scratchboard Long Take | Print & Printmaking · 印刷版画 | todo |  |
 | 34 | `pop-art` | Pop Art | Print & Printmaking · 印刷版画 | todo |  |
 | 35 | `vintage-collage` | Vintage Engraving Collage | Print & Printmaking · 印刷版画 | todo |  |
-| 36 | `swiss-motion` | Swiss Motion Graphics | Graphic & Type · 平面排版 | todo |  |
+| 36 | `swiss-motion` | Swiss Motion Graphics | Graphic & Type · 平面排版 | done | Batch 3: light 2D explainer |
 | 37 | `spy-titles` | 60s Spy Title Sequence | Graphic & Type · 平面排版 | todo |  |
 | 38 | `art-deco` | Art Deco | Graphic & Type · 平面排版 | todo |  |
 | 39 | `pictogram-motion` | Pictogram Motion | Graphic & Type · 平面排版 | done | Batch 2: light 2D explainer |
-| 40 | `bauhaus-shapes` | Bauhaus Shapes | Graphic & Type · 平面排版 | todo |  |
+| 40 | `bauhaus-shapes` | Bauhaus Shapes | Graphic & Type · 平面排版 | done | Batch 3: light 2D explainer |
 | 41 | `flat-space-explainer` | Scale Zoom Explainer | Graphic & Type · 平面排版 | done | Batch 2: light 2D explainer |
 | 42 | `text-flash-cuts` | Text Flash Cuts ✦ | Graphic & Type · 平面排版 | todo |  |
 | 43 | `silhouette-rhythm` | Silhouette Rhythm | Graphic & Type · 平面排版 | todo |  |
 | 44 | `blueprint` | Blueprint | Line Diagrams · 线稿图解 | done | Batch 2: light 2D explainer |
-| 45 | `iso-infographic` | Isometric Infographic | Line Diagrams · 线稿图解 | todo |  |
+| 45 | `iso-infographic` | Isometric Infographic | Line Diagrams · 线稿图解 | done | Batch 3: light 2D explainer |
 | 46 | `teardown` | Exploded Teardown | Line Diagrams · 线稿图解 | todo |  |
 | 47 | `hardcore-info` | Line-Art Cutaway | Line Diagrams · 线稿图解 | todo |  |
 | 48 | `precise-mechanism` | Color-Coded Mechanism | Line Diagrams · 线稿图解 | todo |  |
@@ -112,6 +112,6 @@ Urutan port: batch 5, mulai dari gaya 2D ringan yang cocok untuk explainer, lalu
 Total gaya upstream: 99
 
 ## Ringkasan
-- done: 10
+- done: 15
 - skipped: 0
-- todo: 89
+- todo: 84

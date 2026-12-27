@@ -1,0 +1,66 @@
+{
+  "id": "crayon-book",
+  "label": "Buku Krayon",
+  "category": "Ilustrasi",
+  "description": "Kertas hangat dengan garis krayon indigo, aksen merah, dan gerak pelan seperti buku gambar anak.",
+  "tags": [
+    "krayon",
+    "kertas",
+    "anak",
+    "ilustrasi",
+    "hangat",
+    "indigo"
+  ],
+  "order": 40,
+  "radius": 8,
+  "colors": {
+    "bg": "#F4EFE3",
+    "bgAlt": "#EAE3D5",
+    "accent": "#D94F3D",
+    "accentText": "#FFFFFF",
+    "text": "#2B2633",
+    "muted": "#5B5366",
+    "surface": "rgba(43,38,51,0.06)",
+    "border": "rgba(43,38,51,0.20)",
+    "transition": "#D94F3D"
+  },
+  "fonts": {
+    "heading": "Noto Sans",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "dots",
+    "size": 12,
+    "opacity": 0.12,
+    "color": "#2B2633",
+    "glow": false
+  },
+  "motion": {
+    "tempo": 0.9,
+    "ease": "power1.out",
+    "entrance": "fade",
+    "stagger": 1.0
+  },
+  "transition": {
+    "type": "fade",
+    "durationMs": 420
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 29,
+    "color": "#2B2633",
+    "highlight": "#D94F3D",
+    "outline": "#F4EFE3",
+    "outlineWidth": 4,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 200,
+    "marginH": 32
+  },
+  "musicMood": "acoustic",
+  "sfxSet": "marker"
+}
