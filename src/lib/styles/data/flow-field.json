@@ -1,0 +1,66 @@
+{
+  "id": "flow-field",
+  "label": "Garis Alir Angin",
+  "category": "Garis Cahaya",
+  "description": "Latar gelap dengan garis alir tipis, aksen cyan, dan gerak mengalir yang tenang.",
+  "tags": [
+    "flow",
+    "angin",
+    "garis",
+    "cyan",
+    "gelap",
+    "gerak"
+  ],
+  "order": 56,
+  "radius": 6,
+  "colors": {
+    "bg": "#0F172A",
+    "bgAlt": "#020617",
+    "accent": "#22D3EE",
+    "accentText": "#0F172A",
+    "text": "#E0F2FE",
+    "muted": "#7DD3FC",
+    "surface": "rgba(34,211,238,0.10)",
+    "border": "rgba(224,242,254,0.20)",
+    "transition": "#22D3EE"
+  },
+  "fonts": {
+    "heading": "Noto Sans",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "lines",
+    "size": 18,
+    "opacity": 0.14,
+    "color": "#22D3EE",
+    "glow": true
+  },
+  "motion": {
+    "tempo": 0.9,
+    "ease": "sine.out",
+    "entrance": "fade",
+    "stagger": 1.2
+  },
+  "transition": {
+    "type": "fade",
+    "durationMs": 500
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 27,
+    "color": "#E0F2FE",
+    "highlight": "#22D3EE",
+    "outline": "#0F172A",
+    "outlineWidth": 4,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 200,
+    "marginH": 28
+  },
+  "musicMood": "ambient",
+  "sfxSet": "data"
+}

@@ -51,7 +51,7 @@ Urutan port: batch 5, mulai dari gaya 2D ringan yang cocok untuk explainer, lalu
 | 40 | `bauhaus-shapes` | Bauhaus Shapes | Graphic & Type · 平面排版 | done | Batch 3: light 2D explainer |
 | 41 | `flat-space-explainer` | Scale Zoom Explainer | Graphic & Type · 平面排版 | done | Batch 2: light 2D explainer |
 | 42 | `text-flash-cuts` | Text Flash Cuts ✦ | Graphic & Type · 平面排版 | todo |  |
-| 43 | `silhouette-rhythm` | Silhouette Rhythm | Graphic & Type · 平面排版 | todo |  |
+| 43 | `silhouette-rhythm` | Silhouette Rhythm | Graphic & Type · 平面排版 | done | Batch 6: light 2D explainer |
 | 44 | `blueprint` | Blueprint | Line Diagrams · 线稿图解 | done | Batch 2: light 2D explainer |
 | 45 | `iso-infographic` | Isometric Infographic | Line Diagrams · 线稿图解 | done | Batch 3: light 2D explainer |
 | 46 | `teardown` | Exploded Teardown | Line Diagrams · 线稿图解 | done | Batch 4: light 2D explainer |
@@ -82,10 +82,10 @@ Urutan port: batch 5, mulai dari gaya 2D ringan yang cocok untuk explainer, lalu
 | 71 | `spreadsheet` | Spreadsheet Film | Screens & Interfaces · 屏幕界面 | todo |  |
 | 72 | `one-bit-dither` | 1-bit Dither | Screens & Interfaces · 屏幕界面 | done | Batch 4: light 2D explainer |
 | 73 | `circuit-board` | Circuit Board | Light & Lines · 发光线条 | done | Batch 5: light 2D explainer |
-| 74 | `firefly-pointillism` | Firefly Pointillism | Light & Lines · 发光线条 | todo |  |
-| 75 | `flow-field` | Flow-field Wind Lines | Light & Lines · 发光线条 | todo |  |
-| 76 | `oscilloscope-math` | Oscilloscope Math | Light & Lines · 发光线条 | todo |  |
-| 77 | `neon-tubes` | Neon Tubes | Light & Lines · 发光线条 | todo |  |
+| 74 | `firefly-pointillism` | Firefly Pointillism | Light & Lines · 发光线条 | done | Batch 6: light 2D explainer |
+| 75 | `flow-field` | Flow-field Wind Lines | Light & Lines · 发光线条 | done | Batch 6: light 2D explainer |
+| 76 | `oscilloscope-math` | Oscilloscope Math | Light & Lines · 发光线条 | done | Batch 6: light 2D explainer |
+| 77 | `neon-tubes` | Neon Tubes | Light & Lines · 发光线条 | done | Batch 6: light 2D explainer |
 | 78 | `brick-toy` | Brick Toy | 3D & Miniature · 立体微缩 | todo |  |
 | 79 | `paper-popup` | Paper Pop-up Book | 3D & Miniature · 立体微缩 | todo |  |
 | 80 | `tilt-shift` | Tilt-Shift Miniature | 3D & Miniature · 立体微缩 | todo |  |
@@ -112,6 +112,6 @@ Urutan port: batch 5, mulai dari gaya 2D ringan yang cocok untuk explainer, lalu
 Total gaya upstream: 99
 
 ## Ringkasan
-- done: 25
+- done: 30
 - skipped: 0
-- todo: 74
+- todo: 69

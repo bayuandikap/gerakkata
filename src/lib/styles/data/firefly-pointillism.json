@@ -1,0 +1,66 @@
+{
+  "id": "firefly-pointillism",
+  "label": "Titik Kunang-kunang",
+  "category": "Garis Cahaya",
+  "description": "Latar gelap dengan titik-titik cahaya, aksen kuning, dan gerak lembut seperti kunang-kunang.",
+  "tags": [
+    "kunang",
+    "titik",
+    "cahaya",
+    "kuning",
+    "gelap",
+    "lembut"
+  ],
+  "order": 57,
+  "radius": 12,
+  "colors": {
+    "bg": "#0B1120",
+    "bgAlt": "#020617",
+    "accent": "#FDE047",
+    "accentText": "#0B1120",
+    "text": "#F8FAFC",
+    "muted": "#CBD5E1",
+    "surface": "rgba(253,224,71,0.10)",
+    "border": "rgba(248,250,252,0.20)",
+    "transition": "#FDE047"
+  },
+  "fonts": {
+    "heading": "Noto Sans",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "dots",
+    "size": 8,
+    "opacity": 0.30,
+    "color": "#FDE047",
+    "glow": true
+  },
+  "motion": {
+    "tempo": 0.8,
+    "ease": "sine.out",
+    "entrance": "fade",
+    "stagger": 1.2
+  },
+  "transition": {
+    "type": "fade",
+    "durationMs": 520
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 28,
+    "color": "#F8FAFC",
+    "highlight": "#FDE047",
+    "outline": "#0B1120",
+    "outlineWidth": 4,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 200,
+    "marginH": 28
+  },
+  "musicMood": "ambient",
+  "sfxSet": "default"
+}

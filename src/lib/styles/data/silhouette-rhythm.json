@@ -1,0 +1,66 @@
+{
+  "id": "silhouette-rhythm",
+  "label": "Ritme Siluet",
+  "category": "Grafis",
+  "description": "Latar hangat dengan siluet hitam, aksen oranye, dan gerak ritmis yang tenang.",
+  "tags": [
+    "siluet",
+    "ritme",
+    "hitam",
+    "oranye",
+    "grafis",
+    "minimal"
+  ],
+  "order": 55,
+  "radius": 8,
+  "colors": {
+    "bg": "#FDE68A",
+    "bgAlt": "#FCD34D",
+    "accent": "#EA580C",
+    "accentText": "#FFFFFF",
+    "text": "#111827",
+    "muted": "#374151",
+    "surface": "rgba(234,88,12,0.10)",
+    "border": "rgba(17,24,39,0.25)",
+    "transition": "#EA580C"
+  },
+  "fonts": {
+    "heading": "Noto Sans",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "gradient",
+    "size": 40,
+    "opacity": 0.16,
+    "color": "#EA580C",
+    "glow": true
+  },
+  "motion": {
+    "tempo": 1.0,
+    "ease": "sine.out",
+    "entrance": "fade",
+    "stagger": 1.1
+  },
+  "transition": {
+    "type": "fade",
+    "durationMs": 420
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 28,
+    "color": "#111827",
+    "highlight": "#EA580C",
+    "outline": "#FFFFFF",
+    "outlineWidth": 5,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 200,
+    "marginH": 28
+  },
+  "musicMood": "acoustic",
+  "sfxSet": "default"
+}
