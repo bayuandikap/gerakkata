@@ -1,9 +1,16 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { defaultRenderQuality, getResolution, normalizeRenderQuality } from "../src/lib/media/resolution";
 import { StoryboardSchema, type Scene, type Storyboard } from "../src/lib/storyboard/schema";
-import { escapeHtml, fillTemplatePlaceholders, renderSceneHtml } from "../src/lib/templates/render-html";
+import {
+  escapeHtml,
+  fillTemplatePlaceholders,
+  renderSceneHtml,
+  resolveChromeLibPath,
+  withChromeLibraryPath,
+} from "../src/lib/templates/render-html";
 import { renderStoryboardSceneHtml, sceneTemplateVariables } from "../src/lib/templates/scene-html";
 import { THEMES, type ThemeId } from "../src/lib/templates/themes";
 import { TEMPLATE_IDS } from "../src/lib/storyboard/schema";
@@ -255,6 +262,41 @@ describe("approved templates", () => {
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(html).not.toContain("<script>alert(1)</script>");
     expect(html).toContain("A &amp; B");
+  });
+});
+
+describe("Chrome library path", () => {
+  it("prepends the library path to LD_LIBRARY_PATH without dropping existing entries", () => {
+    const env = withChromeLibraryPath(
+      { NODE_ENV: "test", LD_LIBRARY_PATH: "/usr/lib/custom" },
+      "/tmp/chrome-libs",
+    );
+    expect(env.LD_LIBRARY_PATH).toBe("/tmp/chrome-libs:/usr/lib/custom");
+    expect(withChromeLibraryPath({ NODE_ENV: "test" }, "/tmp/chrome-libs").LD_LIBRARY_PATH).toBe(
+      "/tmp/chrome-libs",
+    );
+    expect(
+      withChromeLibraryPath({ NODE_ENV: "test", LD_LIBRARY_PATH: "/tmp/chrome-libs" }, "/tmp/chrome-libs")
+        .LD_LIBRARY_PATH,
+    ).toBe("/tmp/chrome-libs");
+    expect(
+      withChromeLibraryPath({ NODE_ENV: "test", LD_LIBRARY_PATH: "/usr/lib/custom" }, "").LD_LIBRARY_PATH,
+    ).toBe("/usr/lib/custom");
+  });
+
+  it("uses GERAKKATA_CHROME_LIBS when the directory exists", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gerakkata-chrome-libs-"));
+    const previous = process.env.GERAKKATA_CHROME_LIBS;
+    try {
+      process.env.GERAKKATA_CHROME_LIBS = dir;
+      expect(resolveChromeLibPath()).toBe(dir);
+      process.env.GERAKKATA_CHROME_LIBS = path.join(dir, "missing");
+      expect(resolveChromeLibPath()).not.toBe(path.join(dir, "missing"));
+    } finally {
+      if (previous === undefined) delete process.env.GERAKKATA_CHROME_LIBS;
+      else process.env.GERAKKATA_CHROME_LIBS = previous;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

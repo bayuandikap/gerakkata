@@ -71,6 +71,33 @@ export function resolveChromePath(): string | undefined {
 }
 
 /**
+ * Find user-space Chrome shared libraries for hosts where the system
+ * packages are missing (for example a rootless container). Set
+ * GERAKKATA_CHROME_LIBS to override, or extract the libraries to
+ * $HOME/.cache/gerakkata/chrome-libs.
+ */
+export function resolveChromeLibPath(): string | undefined {
+  const home = process.env.HOME;
+  const candidates = [
+    process.env.GERAKKATA_CHROME_LIBS,
+    home ? path.join(home, ".cache", "gerakkata", "chrome-libs") : undefined,
+    "/tmp/libs/root/usr/lib/x86_64-linux-gnu",
+  ].filter((value): value is string => Boolean(value));
+  return candidates.find((candidate) => fs.existsSync(candidate));
+}
+
+/** Prefix LD_LIBRARY_PATH with the user-space Chrome libraries when present. */
+export function withChromeLibraryPath(
+  env: NodeJS.ProcessEnv,
+  libPath: string | undefined = resolveChromeLibPath(),
+): NodeJS.ProcessEnv {
+  if (!libPath) return env;
+  const existing = env.LD_LIBRARY_PATH;
+  if (existing && existing.split(":").includes(libPath)) return env;
+  return { ...env, LD_LIBRARY_PATH: existing ? `${libPath}:${existing}` : libPath };
+}
+
+/**
  * Replace every {{PLACEHOLDER}} in a template in a single pass. Unknown
  * placeholders fail loudly instead of shipping broken HTML to HyperFrames.
  */
@@ -143,7 +170,7 @@ export function renderComposition(options: RenderCompositionOptions): void {
   fs.writeFileSync(path.join(options.workingDir, "composition.html"), options.html, "utf8");
 
   const cliEntry = path.join(root, "node_modules", "hyperframes", "bin", "hyperframes.mjs");
-  const env = { ...process.env };
+  const env = withChromeLibraryPath({ ...process.env });
   const chromePath = resolveChromePath();
   if (chromePath) {
     env.HYPERFRAMES_BROWSER_PATH = chromePath;
