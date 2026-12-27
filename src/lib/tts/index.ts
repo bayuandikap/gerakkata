@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { concatenateAudioSegments, probeDurationMs } from "../media/ffmpeg";
 import { clampInt, DEFAULT_SENTENCE_PAUSE_MS, MAX_SENTENCE_PAUSE_MS, MIN_SENTENCE_PAUSE_MS } from "../media/voice-settings";
 import { EdgeTTSProvider } from "./edge-tts";
+import { GeminiTtsProvider } from "./gemini-tts";
 import { GoogleTranslateTTSProvider } from "./google-translate";
 import {
   DEFAULT_PRONUNCIATIONS,
@@ -13,9 +14,9 @@ import {
 } from "./normalize";
 import { PiperTTSProvider } from "./piper";
 import type { TTSProvider, TTSRequest, TTSResult } from "./provider";
-import { GOOGLE_TRANSLATE_VOICE, isGoogleTranslateVoice } from "./voices";
+import { DEFAULT_VOICE, GOOGLE_TRANSLATE_VOICE, isGeminiTtsVoice, isGoogleTranslateVoice } from "./voices";
 
-export type TTSProviderName = "edge-tts" | "google-translate" | "piper" | "auto";
+export type TTSProviderName = "edge-tts" | "google-translate" | "gemini-tts" | "piper" | "auto";
 
 export function getTTSProvider(name: TTSProviderName = "edge-tts"): TTSProvider {
   if (name === "google-translate") return new GoogleTranslateTTSProvider();
@@ -30,6 +31,7 @@ function resolveProviderForRequest(
   if (isGoogleTranslateVoice(request.voice) || preferred === "google-translate") {
     return "google-translate";
   }
+  if (isGeminiTtsVoice(request.voice)) return "gemini-tts";
   if (preferred === "piper") return "piper";
   return "edge-tts";
 }
@@ -40,6 +42,22 @@ export async function synthesizeWithFallback(
   preferred: TTSProviderName = "edge-tts",
 ): Promise<TTSResult> {
   const resolved = resolveProviderForRequest(request, preferred);
+  if (resolved === "gemini-tts") {
+    try {
+      return await new GeminiTtsProvider().synthesize(request);
+    } catch (error) {
+      // Keep renders working without Gemini: fall back to Edge with a slightly
+      // quicker Gadis voice so the casual track still sounds lively.
+      console.warn(
+        `[tts] Gemini voice failed, falling back to Edge: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      const fallbackRate = Math.min(25, Math.max(-25, (request.ratePercent ?? 0) + 10));
+      return synthesizeWithFallback(
+        { ...request, voice: DEFAULT_VOICE, ratePercent: fallbackRate },
+        "edge-tts",
+      );
+    }
+  }
   if (resolved === "piper") return new PiperTTSProvider().synthesize(request);
   if (resolved === "google-translate") {
     const provider = new GoogleTranslateTTSProvider();
@@ -164,5 +182,5 @@ export async function synthesizeSceneSpeech(options: SceneSpeechOptions): Promis
   }
 }
 
-export { GOOGLE_TRANSLATE_VOICE };
+export { GEMINI_CASUAL_VOICE, GOOGLE_TRANSLATE_VOICE } from "./voices";
 export type { TTSProvider, TTSRequest, TTSResult } from "./provider";

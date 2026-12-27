@@ -22,7 +22,14 @@ import {
   splitSentences,
 } from "../src/lib/tts/normalize";
 import { getPronunciations, savePronunciations } from "../src/lib/tts/pronunciation-store";
-import { GOOGLE_TRANSLATE_VOICE, isKnownVoice, VOICE_OPTIONS } from "../src/lib/tts/voices";
+import { GEMINI_CASUAL_STYLE, wrapPcmAsWav } from "../src/lib/tts/gemini-tts";
+import {
+  GEMINI_CASUAL_VOICE,
+  GOOGLE_TRANSLATE_VOICE,
+  isGeminiTtsVoice,
+  isKnownVoice,
+  VOICE_OPTIONS,
+} from "../src/lib/tts/voices";
 import { createProjectFromStoryboard, duplicateProject, UpdateProjectSchema, VoiceSchema } from "../src/lib/storyboard/project";
 import type { Storyboard } from "../src/lib/storyboard/schema";
 import { buildStoryboardTransfer, parseStoryboardTransfer, importStoryboardTransfer } from "../src/lib/storyboard/transfer";
@@ -109,14 +116,24 @@ describe("speech settings and voice catalogue", () => {
     expect(formatEdgePitch(-3)).toBe("-3Hz");
   });
 
-  it("lists only real Indonesian voices and accepts the Google voice", () => {
+  it("lists only real Indonesian voices and accepts the Google and Gemini voices", () => {
     expect(VOICE_OPTIONS.map((voice) => voice.id)).toEqual([
       "id-ID-GadisNeural",
       "id-ID-ArdiNeural",
       GOOGLE_TRANSLATE_VOICE,
+      GEMINI_CASUAL_VOICE,
     ]);
     expect(isKnownVoice(GOOGLE_TRANSLATE_VOICE)).toBe(true);
     expect(VoiceSchema.parse(GOOGLE_TRANSLATE_VOICE)).toBe(GOOGLE_TRANSLATE_VOICE);
+    expect(isKnownVoice(GEMINI_CASUAL_VOICE)).toBe(true);
+    expect(isGeminiTtsVoice(GEMINI_CASUAL_VOICE)).toBe(true);
+    expect(isGeminiTtsVoice("id-ID-GadisNeural")).toBe(false);
+    expect(VoiceSchema.parse(GEMINI_CASUAL_VOICE)).toBe(GEMINI_CASUAL_VOICE);
+    expect(GEMINI_CASUAL_STYLE).toContain("Casual");
+    expect(GEMINI_CASUAL_STYLE).toContain("Jakarta");
+    const wav = wrapPcmAsWav(Buffer.alloc(8, 1));
+    expect(wav.subarray(0, 4).toString("ascii")).toBe("RIFF");
+    expect(wav.length).toBe(52);
     expect(() => VoiceSchema.parse("xx-Unknown")).toThrow();
     const validUpdate = {
       title: "Uji",

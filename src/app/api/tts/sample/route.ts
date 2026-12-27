@@ -9,12 +9,16 @@ import {
   MIN_SPEECH_RATE,
 } from "../../../../lib/media/voice-settings";
 import { synthesizeWithFallback, type TTSProviderName } from "../../../../lib/tts";
+import { GeminiTtsProvider } from "../../../../lib/tts/gemini-tts";
+import { isGeminiTtsVoice } from "../../../../lib/tts/voices";
 import { VoiceSchema } from "../../../../lib/storyboard/project";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export const SAMPLE_TEXT = "Halo! Ini contoh suara Bahasa Indonesia yang jelas dan alami.";
+export const SAMPLE_TEXT_CASUAL =
+  "Eh, kamu udah coba bikin kopi tubruk sendiri belum? Gampang banget, lho. Cukup seduh kopi sama air panas, terus aduk deh.";
 
 const SampleSchema = z
   .object({
@@ -39,16 +43,18 @@ export async function POST(request: Request) {
       speechPitch: body.pitchHz,
     });
     const preferred = (process.env.TTS_PROVIDER ?? "auto") as TTSProviderName;
-    const result = await synthesizeWithFallback(
-      {
-        text: SAMPLE_TEXT,
-        voice: body.voice,
-        language: "id",
-        ratePercent: speech.speechRate,
-        pitchHz: speech.speechPitch,
-      },
-      preferred,
-    );
+    const ttsRequest = {
+      text: isGeminiTtsVoice(body.voice) ? SAMPLE_TEXT_CASUAL : SAMPLE_TEXT,
+      voice: body.voice,
+      language: "id",
+      ratePercent: speech.speechRate,
+      pitchHz: speech.speechPitch,
+    };
+    // Audition the Gemini voice directly so a missing key shows a clear error
+    // instead of silently playing the Edge fallback used during renders.
+    const result = isGeminiTtsVoice(body.voice)
+      ? await new GeminiTtsProvider().synthesize(ttsRequest)
+      : await synthesizeWithFallback(ttsRequest, preferred);
     return new NextResponse(new Uint8Array(result.audio), {
       status: 200,
       headers: {
@@ -61,6 +67,12 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    if (message.includes("GEMINI_API_KEY")) {
+      return NextResponse.json(
+        { error: "GEMINI_API_KEY belum diatur di server. Simpan kunci Gemini agar suara Santai Jakarta bisa dipakai." },
+        { status: 503 },
+      );
+    }
     if (message.includes("TTS") || message.includes("audio") || message.includes("fetch")) {
       return NextResponse.json(
         { error: `Contoh suara gagal dibuat. Periksa koneksi internet lalu coba lagi. (${message})` },
