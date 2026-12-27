@@ -11,6 +11,7 @@
     "build": "next build",
     "start": "next start -H 0.0.0.0 -p 8080",
     "typecheck": "tsc --noEmit",
+    "preworker": "bash scripts/ensure-render-deps.sh",
     "worker": "tsx src/worker/index.ts",
     "render:m1": "tsx scripts/render-m1.ts",
     "render:m2": "tsx scripts/render-m2.ts",
