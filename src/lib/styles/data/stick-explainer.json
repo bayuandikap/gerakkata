@@ -1,0 +1,64 @@
+{
+  "id": "stick-explainer",
+  "label": "Orang Korek Api",
+  "category": "Kreatif",
+  "description": "Kertas hangat dengan gambar orang korek api, satu aksen warna, dan gerak sederhana.",
+  "tags": [
+    "kertas",
+    "stick-figure",
+    "minimal",
+    "oranye",
+    "explainer"
+  ],
+  "order": 13,
+  "radius": 12,
+  "colors": {
+    "bg": "#F3F0EA",
+    "bgAlt": "#EAE4D8",
+    "accent": "#EB4A2A",
+    "accentText": "#FFFFFF",
+    "text": "#24242C",
+    "muted": "#9C978C",
+    "surface": "rgba(0,0,0,0.04)",
+    "border": "rgba(0,0,0,0.12)",
+    "transition": "#EB4A2A"
+  },
+  "fonts": {
+    "heading": "Noto Sans",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "solid",
+    "size": 40,
+    "opacity": 0.1,
+    "glow": false
+  },
+  "motion": {
+    "tempo": 1.0,
+    "ease": "power2.out",
+    "entrance": "rise",
+    "stagger": 1.0
+  },
+  "transition": {
+    "type": "slide",
+    "durationMs": 320
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 29,
+    "color": "#24242C",
+    "highlight": "#EB4A2A",
+    "outline": "#F3F0EA",
+    "outlineWidth": 2,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 205,
+    "marginH": 36
+  },
+  "musicMood": "ambient",
+  "sfxSet": "default"
+}

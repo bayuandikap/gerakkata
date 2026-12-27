@@ -21,14 +21,14 @@ Urutan port: batch 5, mulai dari gaya 2D ringan yang cocok untuk explainer, lalu
 | 10 | `watercolor` | Watercolor Brush | Painting & Illustration · 绘画插画 | todo |  |
 | 11 | `impasto` | Impasto Oil Painting | Painting & Illustration · 绘画插画 | todo |  |
 | 12 | `urban-sketch` | Urban Sketch · Pen & Wash | Painting & Illustration · 绘画插画 | todo |  |
-| 13 | `colored-pencil` | Colored-Pencil Science Illustration | Painting & Illustration · 绘画插画 | todo |  |
+| 13 | `colored-pencil` | Colored-Pencil Science Illustration | Painting & Illustration · 绘画插画 | done | Batch 1: light 2D explainer |
 | 14 | `one-line` | One-line Drawing | Sketch & Board · 速写板书 | todo |  |
 | 15 | `whiteboard` | Whiteboard Explainer | Sketch & Board · 速写板书 | todo |  |
 | 16 | `chalkboard` | Chalkboard | Sketch & Board · 速写板书 | todo |  |
-| 17 | `sketchnote` | Sketchnote | Sketch & Board · 速写板书 | todo |  |
-| 18 | `stick-explainer` | Stick-figure Explainer | Sketch & Board · 速写板书 | todo |  |
-| 19 | `ipad-sketch` | Tablet Sketch Explainer | Sketch & Board · 速写板书 | todo |  |
-| 20 | `marker-paper` | Marker on Paper | Sketch & Board · 速写板书 | todo |  |
+| 17 | `sketchnote` | Sketchnote | Sketch & Board · 速写板书 | done | Batch 1: light 2D explainer |
+| 18 | `stick-explainer` | Stick-figure Explainer | Sketch & Board · 速写板书 | done | Batch 1: light 2D explainer |
+| 19 | `ipad-sketch` | Tablet Sketch Explainer | Sketch & Board · 速写板书 | done | Batch 1: light 2D explainer |
+| 20 | `marker-paper` | Marker on Paper | Sketch & Board · 速写板书 | done | Batch 1: light 2D explainer |
 | 21 | `ink-wash` | Chinese Ink Wash | Traditional Crafts · 传统工艺 | todo |  |
 | 22 | `shadow-puppet` | Shadow Puppetry | Traditional Crafts · 传统工艺 | todo |  |
 | 23 | `ukiyoe` | Ukiyo-e | Traditional Crafts · 传统工艺 | todo |  |
@@ -112,6 +112,6 @@ Urutan port: batch 5, mulai dari gaya 2D ringan yang cocok untuk explainer, lalu
 Total gaya upstream: 99
 
 ## Ringkasan
-- done: 0
+- done: 5
 - skipped: 0
-- todo: 99
+- todo: 94

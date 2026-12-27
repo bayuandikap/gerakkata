@@ -1,0 +1,65 @@
+{
+  "id": "marker-paper",
+  "label": "Marker di Kertas",
+  "category": "Kreatif",
+  "description": "Kertas putih matte dengan marker hitam, aksen biru-merah, dan gerak tegas.",
+  "tags": [
+    "kertas",
+    "marker",
+    "putih",
+    "biru",
+    "merah",
+    "explainer"
+  ],
+  "order": 15,
+  "radius": 8,
+  "colors": {
+    "bg": "#F7F4EE",
+    "bgAlt": "#EDE8DE",
+    "accent": "#2B6CB0",
+    "accentText": "#FFFFFF",
+    "text": "#1A1A1A",
+    "muted": "#6B6B6B",
+    "surface": "rgba(0,0,0,0.03)",
+    "border": "rgba(0,0,0,0.1)",
+    "transition": "#E53E3E"
+  },
+  "fonts": {
+    "heading": "Noto Sans",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "solid",
+    "size": 40,
+    "opacity": 0.1,
+    "glow": false
+  },
+  "motion": {
+    "tempo": 1.05,
+    "ease": "power3.out",
+    "entrance": "snap",
+    "stagger": 0.9
+  },
+  "transition": {
+    "type": "wipe",
+    "durationMs": 280
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 30,
+    "color": "#1A1A1A",
+    "highlight": "#2B6CB0",
+    "outline": "#F7F4EE",
+    "outlineWidth": 2,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 205,
+    "marginH": 36
+  },
+  "musicMood": "ambient",
+  "sfxSet": "default"
+}
