@@ -1,0 +1,66 @@
+{
+  "id": "ink-wash",
+  "label": "Tinta Cina",
+  "category": "Ilustrasi",
+  "description": "Kertas hangat dengan tinta hitam, aksen merah segel, dan gerak tenang seperti lukisan tinta.",
+  "tags": [
+    "tinta",
+    "cina",
+    "kertas",
+    "hitam",
+    "merah",
+    "klasik"
+  ],
+  "order": 45,
+  "radius": 4,
+  "colors": {
+    "bg": "#F5F1E6",
+    "bgAlt": "#ECE6D8",
+    "accent": "#B91C1C",
+    "accentText": "#FFFFFF",
+    "text": "#1F2937",
+    "muted": "#4B5563",
+    "surface": "rgba(31,41,55,0.06)",
+    "border": "rgba(31,41,55,0.20)",
+    "transition": "#B91C1C"
+  },
+  "fonts": {
+    "heading": "Noto Serif",
+    "body": "Noto Serif",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "dots",
+    "size": 14,
+    "opacity": 0.10,
+    "color": "#1F2937",
+    "glow": false
+  },
+  "motion": {
+    "tempo": 0.8,
+    "ease": "sine.out",
+    "entrance": "fade",
+    "stagger": 1.2
+  },
+  "transition": {
+    "type": "fade",
+    "durationMs": 520
+  },
+  "subtitle": {
+    "font": "Noto Serif",
+    "fontSize": 29,
+    "color": "#1F2937",
+    "highlight": "#B91C1C",
+    "outline": "#F5F1E6",
+    "outlineWidth": 4,
+    "bold": false,
+    "italic": true,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 205,
+    "marginH": 32
+  },
+  "musicMood": "ambient",
+  "sfxSet": "default"
+}

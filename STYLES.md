@@ -29,7 +29,7 @@ Urutan port: batch 5, mulai dari gaya 2D ringan yang cocok untuk explainer, lalu
 | 18 | `stick-explainer` | Stick-figure Explainer | Sketch & Board · 速写板书 | done | Batch 1: light 2D explainer |
 | 19 | `ipad-sketch` | Tablet Sketch Explainer | Sketch & Board · 速写板书 | done | Batch 1: light 2D explainer |
 | 20 | `marker-paper` | Marker on Paper | Sketch & Board · 速写板书 | done | Batch 1: light 2D explainer |
-| 21 | `ink-wash` | Chinese Ink Wash | Traditional Crafts · 传统工艺 | todo |  |
+| 21 | `ink-wash` | Chinese Ink Wash | Traditional Crafts · 传统工艺 | done | Batch 4: light 2D explainer |
 | 22 | `shadow-puppet` | Shadow Puppetry | Traditional Crafts · 传统工艺 | todo |  |
 | 23 | `ukiyoe` | Ukiyo-e | Traditional Crafts · 传统工艺 | todo |  |
 | 24 | `papercut-red` | Red Paper-cut | Traditional Crafts · 传统工艺 | todo |  |
@@ -42,11 +42,11 @@ Urutan port: batch 5, mulai dari gaya 2D ringan yang cocok untuk explainer, lalu
 | 31 | `engraving` | Copperplate Engraving | Print & Printmaking · 印刷版画 | todo |  |
 | 32 | `silkscreen-poster` | Silkscreen Travel Poster | Print & Printmaking · 印刷版画 | todo |  |
 | 33 | `printed-long-take` | Scratchboard Long Take | Print & Printmaking · 印刷版画 | todo |  |
-| 34 | `pop-art` | Pop Art | Print & Printmaking · 印刷版画 | todo |  |
+| 34 | `pop-art` | Pop Art | Print & Printmaking · 印刷版画 | done | Batch 4: light 2D explainer |
 | 35 | `vintage-collage` | Vintage Engraving Collage | Print & Printmaking · 印刷版画 | todo |  |
 | 36 | `swiss-motion` | Swiss Motion Graphics | Graphic & Type · 平面排版 | done | Batch 3: light 2D explainer |
 | 37 | `spy-titles` | 60s Spy Title Sequence | Graphic & Type · 平面排版 | todo |  |
-| 38 | `art-deco` | Art Deco | Graphic & Type · 平面排版 | todo |  |
+| 38 | `art-deco` | Art Deco | Graphic & Type · 平面排版 | done | Batch 4: light 2D explainer |
 | 39 | `pictogram-motion` | Pictogram Motion | Graphic & Type · 平面排版 | done | Batch 2: light 2D explainer |
 | 40 | `bauhaus-shapes` | Bauhaus Shapes | Graphic & Type · 平面排版 | done | Batch 3: light 2D explainer |
 | 41 | `flat-space-explainer` | Scale Zoom Explainer | Graphic & Type · 平面排版 | done | Batch 2: light 2D explainer |
@@ -54,7 +54,7 @@ Urutan port: batch 5, mulai dari gaya 2D ringan yang cocok untuk explainer, lalu
 | 43 | `silhouette-rhythm` | Silhouette Rhythm | Graphic & Type · 平面排版 | todo |  |
 | 44 | `blueprint` | Blueprint | Line Diagrams · 线稿图解 | done | Batch 2: light 2D explainer |
 | 45 | `iso-infographic` | Isometric Infographic | Line Diagrams · 线稿图解 | done | Batch 3: light 2D explainer |
-| 46 | `teardown` | Exploded Teardown | Line Diagrams · 线稿图解 | todo |  |
+| 46 | `teardown` | Exploded Teardown | Line Diagrams · 线稿图解 | done | Batch 4: light 2D explainer |
 | 47 | `hardcore-info` | Line-Art Cutaway | Line Diagrams · 线稿图解 | todo |  |
 | 48 | `precise-mechanism` | Color-Coded Mechanism | Line Diagrams · 线稿图解 | todo |  |
 | 49 | `instruction-manual` | Instruction Manual Art | Line Diagrams · 线稿图解 | todo |  |
@@ -80,7 +80,7 @@ Urutan port: batch 5, mulai dari gaya 2D ringan yang cocok untuk explainer, lalu
 | 69 | `hologram-hud` | Sci-fi Hologram HUD | Screens & Interfaces · 屏幕界面 | todo |  |
 | 70 | `desktop-flythrough` | Tabletop App Flythrough | Screens & Interfaces · 屏幕界面 | todo |  |
 | 71 | `spreadsheet` | Spreadsheet Film | Screens & Interfaces · 屏幕界面 | todo |  |
-| 72 | `one-bit-dither` | 1-bit Dither | Screens & Interfaces · 屏幕界面 | todo |  |
+| 72 | `one-bit-dither` | 1-bit Dither | Screens & Interfaces · 屏幕界面 | done | Batch 4: light 2D explainer |
 | 73 | `circuit-board` | Circuit Board | Light & Lines · 发光线条 | todo |  |
 | 74 | `firefly-pointillism` | Firefly Pointillism | Light & Lines · 发光线条 | todo |  |
 | 75 | `flow-field` | Flow-field Wind Lines | Light & Lines · 发光线条 | todo |  |
@@ -112,6 +112,6 @@ Urutan port: batch 5, mulai dari gaya 2D ringan yang cocok untuk explainer, lalu
 Total gaya upstream: 99
 
 ## Ringkasan
-- done: 15
+- done: 20
 - skipped: 0
-- todo: 84
+- todo: 79

@@ -1,0 +1,66 @@
+{
+  "id": "art-deco",
+  "label": "Art Deco",
+  "category": "Grafis",
+  "description": "Latar gelap dengan aksen emas, grid tipis, dan gerak elegan geometris.",
+  "tags": [
+    "art-deco",
+    "emas",
+    "gelap",
+    "geometris",
+    "elegan",
+    "grid"
+  ],
+  "order": 47,
+  "radius": 2,
+  "colors": {
+    "bg": "#0F172A",
+    "bgAlt": "#020617",
+    "accent": "#D4AF37",
+    "accentText": "#0F172A",
+    "text": "#F8FAFC",
+    "muted": "#CBD5E1",
+    "surface": "rgba(212,175,55,0.12)",
+    "border": "rgba(248,250,252,0.25)",
+    "transition": "#D4AF37"
+  },
+  "fonts": {
+    "heading": "Noto Serif",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "grid",
+    "size": 24,
+    "opacity": 0.08,
+    "color": "#D4AF37",
+    "glow": true
+  },
+  "motion": {
+    "tempo": 0.95,
+    "ease": "power2.out",
+    "entrance": "fade",
+    "stagger": 1.0
+  },
+  "transition": {
+    "type": "wipe",
+    "durationMs": 420
+  },
+  "subtitle": {
+    "font": "Noto Serif",
+    "fontSize": 28,
+    "color": "#F8FAFC",
+    "highlight": "#D4AF37",
+    "outline": "#0F172A",
+    "outlineWidth": 4,
+    "bold": true,
+    "italic": false,
+    "uppercase": true,
+    "letterSpacing": 1,
+    "box": false,
+    "marginV": 200,
+    "marginH": 28
+  },
+  "musicMood": "ambient",
+  "sfxSet": "swiss"
+}

@@ -1,0 +1,66 @@
+{
+  "id": "pop-art",
+  "label": "Pop Art",
+  "category": "Grafis",
+  "description": "Latar kuning terang dengan titik halftone, aksen merah biru, dan gerak ceria berenergi.",
+  "tags": [
+    "pop",
+    "art",
+    "halftone",
+    "kuning",
+    "merah",
+    "biru"
+  ],
+  "order": 46,
+  "radius": 0,
+  "colors": {
+    "bg": "#FDE047",
+    "bgAlt": "#FACC15",
+    "accent": "#EF4444",
+    "accentText": "#FFFFFF",
+    "text": "#111827",
+    "muted": "#374151",
+    "surface": "rgba(239,68,68,0.12)",
+    "border": "rgba(17,24,39,0.30)",
+    "transition": "#2563EB"
+  },
+  "fonts": {
+    "heading": "Noto Sans",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "dots",
+    "size": 16,
+    "opacity": 0.35,
+    "color": "#111827",
+    "glow": false
+  },
+  "motion": {
+    "tempo": 1.2,
+    "ease": "back.out(1.6)",
+    "entrance": "zoom",
+    "stagger": 0.9
+  },
+  "transition": {
+    "type": "zoom",
+    "durationMs": 300
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 28,
+    "color": "#111827",
+    "highlight": "#EF4444",
+    "outline": "#FFFFFF",
+    "outlineWidth": 6,
+    "bold": true,
+    "italic": false,
+    "uppercase": true,
+    "letterSpacing": 1,
+    "box": true,
+    "marginV": 195,
+    "marginH": 28
+  },
+  "musicMood": "riso",
+  "sfxSet": "riso"
+}

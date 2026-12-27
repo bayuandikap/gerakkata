@@ -1,0 +1,66 @@
+{
+  "id": "one-bit-dither",
+  "label": "Dither 1-Bit",
+  "category": "Layar",
+  "description": "Latar hitam putih dengan pola dither, aksen abu, dan gerak cepat kontras tinggi.",
+  "tags": [
+    "dither",
+    "monokrom",
+    "hitam-putih",
+    "kontras",
+    "retro",
+    "layar"
+  ],
+  "order": 49,
+  "radius": 0,
+  "colors": {
+    "bg": "#FFFFFF",
+    "bgAlt": "#F3F4F6",
+    "accent": "#111827",
+    "accentText": "#FFFFFF",
+    "text": "#111827",
+    "muted": "#6B7280",
+    "surface": "rgba(17,24,39,0.08)",
+    "border": "rgba(17,24,39,0.30)",
+    "transition": "#111827"
+  },
+  "fonts": {
+    "heading": "DejaVu Sans Mono",
+    "body": "DejaVu Sans Mono",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "scanlines",
+    "size": 4,
+    "opacity": 0.18,
+    "color": "#111827",
+    "glow": false
+  },
+  "motion": {
+    "tempo": 1.2,
+    "ease": "power1.out",
+    "entrance": "snap",
+    "stagger": 0.8
+  },
+  "transition": {
+    "type": "glitch",
+    "durationMs": 220
+  },
+  "subtitle": {
+    "font": "DejaVu Sans Mono",
+    "fontSize": 26,
+    "color": "#111827",
+    "highlight": "#6B7280",
+    "outline": "#FFFFFF",
+    "outlineWidth": 4,
+    "bold": true,
+    "italic": false,
+    "uppercase": true,
+    "letterSpacing": 1,
+    "box": true,
+    "marginV": 195,
+    "marginH": 28
+  },
+  "musicMood": "data",
+  "sfxSet": "data"
+}
