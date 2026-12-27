@@ -1,0 +1,66 @@
+{
+  "id": "halftone-dossier",
+  "label": "Dossier Halftone",
+  "category": "Cetak",
+  "description": "Kertas krem dengan titik halftone, aksen hitam, dan gerak cepat ala dokumen rahasia.",
+  "tags": [
+    "dossier",
+    "halftone",
+    "krem",
+    "hitam",
+    "dokumen",
+    "cetak"
+  ],
+  "order": 51,
+  "radius": 4,
+  "colors": {
+    "bg": "#F5F1E6",
+    "bgAlt": "#ECE6D8",
+    "accent": "#111827",
+    "accentText": "#FFFFFF",
+    "text": "#1F2937",
+    "muted": "#4B5563",
+    "surface": "rgba(17,24,39,0.08)",
+    "border": "rgba(31,41,55,0.25)",
+    "transition": "#111827"
+  },
+  "fonts": {
+    "heading": "DejaVu Sans Mono",
+    "body": "DejaVu Sans Mono",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "dots",
+    "size": 10,
+    "opacity": 0.25,
+    "color": "#1F2937",
+    "glow": false
+  },
+  "motion": {
+    "tempo": 1.1,
+    "ease": "power1.out",
+    "entrance": "slide",
+    "stagger": 0.9
+  },
+  "transition": {
+    "type": "wipe",
+    "durationMs": 300
+  },
+  "subtitle": {
+    "font": "DejaVu Sans Mono",
+    "fontSize": 26,
+    "color": "#1F2937",
+    "highlight": "#111827",
+    "outline": "#F5F1E6",
+    "outlineWidth": 4,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0.5,
+    "box": true,
+    "marginV": 195,
+    "marginH": 28
+  },
+  "musicMood": "data",
+  "sfxSet": "data"
+}

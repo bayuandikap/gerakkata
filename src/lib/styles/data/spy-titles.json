@@ -1,0 +1,66 @@
+{
+  "id": "spy-titles",
+  "label": "Judul Mata-mata",
+  "category": "Grafis",
+  "description": "Latar gelap dengan aksen merah, tipografi tegas, dan gerak cepat ala judul film.",
+  "tags": [
+    "spy",
+    "judul",
+    "hitam",
+    "merah",
+    "film",
+    "grafis"
+  ],
+  "order": 52,
+  "radius": 0,
+  "colors": {
+    "bg": "#0B1120",
+    "bgAlt": "#020617",
+    "accent": "#EF4444",
+    "accentText": "#FFFFFF",
+    "text": "#F8FAFC",
+    "muted": "#94A3B8",
+    "surface": "rgba(239,68,68,0.10)",
+    "border": "rgba(248,250,252,0.20)",
+    "transition": "#EF4444"
+  },
+  "fonts": {
+    "heading": "Noto Sans",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "scanlines",
+    "size": 3,
+    "opacity": 0.12,
+    "color": "#F8FAFC",
+    "glow": false
+  },
+  "motion": {
+    "tempo": 1.25,
+    "ease": "power2.out",
+    "entrance": "snap",
+    "stagger": 0.7
+  },
+  "transition": {
+    "type": "glitch",
+    "durationMs": 200
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 27,
+    "color": "#F8FAFC",
+    "highlight": "#EF4444",
+    "outline": "#0B1120",
+    "outlineWidth": 4,
+    "bold": true,
+    "italic": false,
+    "uppercase": true,
+    "letterSpacing": 1.5,
+    "box": false,
+    "marginV": 190,
+    "marginH": 28
+  },
+  "musicMood": "neon",
+  "sfxSet": "neon"
+}

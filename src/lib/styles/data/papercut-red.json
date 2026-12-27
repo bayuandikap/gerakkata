@@ -1,0 +1,66 @@
+{
+  "id": "papercut-red",
+  "label": "Gunting Kertas Merah",
+  "category": "Kreatif",
+  "description": "Latar putih dengan potongan kertas merah, aksen merah, dan gerak pelan seperti kerajinan kertas.",
+  "tags": [
+    "gunting",
+    "kertas",
+    "merah",
+    "putih",
+    "tradisional",
+    "kerajinan"
+  ],
+  "order": 50,
+  "radius": 0,
+  "colors": {
+    "bg": "#FFFFFF",
+    "bgAlt": "#F8FAFC",
+    "accent": "#DC2626",
+    "accentText": "#FFFFFF",
+    "text": "#111827",
+    "muted": "#4B5563",
+    "surface": "rgba(220,38,38,0.08)",
+    "border": "rgba(17,24,39,0.20)",
+    "transition": "#DC2626"
+  },
+  "fonts": {
+    "heading": "Noto Serif",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "dots",
+    "size": 12,
+    "opacity": 0.08,
+    "color": "#DC2626",
+    "glow": false
+  },
+  "motion": {
+    "tempo": 0.9,
+    "ease": "power1.out",
+    "entrance": "fade",
+    "stagger": 1.0
+  },
+  "transition": {
+    "type": "fade",
+    "durationMs": 400
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 28,
+    "color": "#111827",
+    "highlight": "#DC2626",
+    "outline": "#FFFFFF",
+    "outlineWidth": 5,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 200,
+    "marginH": 28
+  },
+  "musicMood": "acoustic",
+  "sfxSet": "marker"
+}

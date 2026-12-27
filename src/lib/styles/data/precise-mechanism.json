@@ -1,0 +1,66 @@
+{
+  "id": "precise-mechanism",
+  "label": "Mekanisme Presisi",
+  "category": "Diagram",
+  "description": "Latar putih dengan grid halus, aksen oranye dan biru, serta gerak slide untuk mekanisme.",
+  "tags": [
+    "mekanisme",
+    "diagram",
+    "oranye",
+    "biru",
+    "presisi",
+    "teknis"
+  ],
+  "order": 53,
+  "radius": 6,
+  "colors": {
+    "bg": "#FFFFFF",
+    "bgAlt": "#F8FAFC",
+    "accent": "#EA580C",
+    "accentText": "#FFFFFF",
+    "text": "#0F172A",
+    "muted": "#475569",
+    "surface": "rgba(234,88,12,0.08)",
+    "border": "rgba(15,23,42,0.18)",
+    "transition": "#2563EB"
+  },
+  "fonts": {
+    "heading": "Noto Sans",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "grid",
+    "size": 16,
+    "opacity": 0.12,
+    "color": "#0F172A",
+    "glow": false
+  },
+  "motion": {
+    "tempo": 1.0,
+    "ease": "power1.out",
+    "entrance": "slide",
+    "stagger": 1.0
+  },
+  "transition": {
+    "type": "zoom",
+    "durationMs": 320
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 28,
+    "color": "#0F172A",
+    "highlight": "#EA580C",
+    "outline": "#FFFFFF",
+    "outlineWidth": 5,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 200,
+    "marginH": 28
+  },
+  "musicMood": "data",
+  "sfxSet": "data"
+}
