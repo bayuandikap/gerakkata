@@ -49,19 +49,35 @@ export function formatZodIssues(error: z.ZodError): string {
 }
 
 /**
- * Normalize request-controlled top-level fields returned by the LLM before Zod
- * validation, so language aliases or echoed metadata never fail generation.
+ * Accept "sceneId" as an alias for the strict scene "id" key returned by the
+ * LLM, and drop the alias so per-scene Zod validation can pass.
+ */
+function normalizeSceneRecord(scene: unknown): unknown {
+  if (scene === null || typeof scene !== "object" || Array.isArray(scene)) return scene;
+  const { sceneId, ...rest } = scene as Record<string, unknown>;
+  if (sceneId === undefined) return scene;
+  return { ...rest, id: rest.id ?? sceneId };
+}
+
+/**
+ * Normalize request-controlled top-level fields and scene id aliases returned
+ * by the LLM before Zod validation, so language aliases, echoed metadata, or
+ * "sceneId" keys never fail generation.
  */
 export function normalizeStoryboardMetadata(json: unknown, request: StoryboardRequest): unknown {
   if (json === null || typeof json !== "object" || Array.isArray(json)) return json;
   const record = json as Record<string, unknown>;
   const style = resolveStyleId(request.style);
-  return {
+  const normalized: Record<string, unknown> = {
     ...record,
     language: normalizeLanguage(record.language, request.language),
     aspectRatio: request.aspectRatio,
     style,
   };
+  if (Array.isArray(record.scenes)) {
+    normalized.scenes = record.scenes.map(normalizeSceneRecord);
+  }
+  return normalized;
 }
 
 /** Approximate spoken runtime: edge-tts Indonesian at +0% is roughly 2 words/sec. */
@@ -106,6 +122,7 @@ export async function generateStoryboard(
       feedback =
         `${lastError}. Fix every listed field; set "language" to "id" or "en" ` +
         `(requested "${request.language}"), "aspectRatio" to "${request.aspectRatio}", and "style" to "${request.style}". ` +
+        `Every scene must use the key "id" (for example "scene-1"), not "sceneId". ` +
         `Return the complete JSON object again.`;
       continue;
     }

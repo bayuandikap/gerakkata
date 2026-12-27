@@ -60,7 +60,7 @@ Rules:
 - version is always "1".
 - Top-level "language" must be exactly "id" for Bahasa Indonesia or "en" for English, matching the requested language. Never use language names or other codes.
 - Top-level "aspectRatio" and "style" must match the requested values.
-- Scene ids are sequential: "scene-1", "scene-2", ...
+- Every scene object uses the key "id" (never "sceneId"), sequential: "scene-1", "scene-2", ...
 - Every scene has narration (8..700 chars, spoken aloud), templateId, onScreenText, visualParams, sfxCue.
 - sfxCue must be one of: "none", "pop", "whoosh", "ding", "impact", "transition".
 - visualParams.theme must equal the requested style for every scene.

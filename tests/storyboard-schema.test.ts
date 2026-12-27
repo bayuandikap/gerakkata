@@ -232,6 +232,28 @@ describe("generateStoryboard retry", () => {
     expect(result.storyboard.style).toBe("clean");
   });
 
+  it("maps sceneId to id when the provider returns sceneId keys", async () => {
+    const board = validStoryboard();
+    const withSceneId = {
+      ...board,
+      scenes: board.scenes.map(({ id, ...scene }) => ({ sceneId: id, ...scene })),
+    };
+    const { provider, calls } = stubProvider([JSON.stringify(withSceneId)]);
+    const result = await generateStoryboard(REQUEST, { provider, maxAttempts: 3 });
+    expect(result.attempts).toBe(1);
+    expect(calls).toHaveLength(1);
+    expect(result.storyboard.scenes.map((scene) => scene.id)).toEqual([
+      "scene-1",
+      "scene-2",
+      "scene-3",
+      "scene-4",
+      "scene-5",
+      "scene-6",
+      "scene-7",
+    ]);
+    expect(result.storyboard.scenes[0]).not.toHaveProperty("sceneId");
+  });
+
   it("normalizes a non-enum language label from the provider without failing", async () => {
     const board = validStoryboard();
     (board as { language: string }).language = "Bahasa Indonesia";
