@@ -28,6 +28,7 @@ import {
   clampSpeechSettings,
 } from "../media/voice-settings";
 import { VOICE_IDS, VOICE_OPTIONS } from "../tts/voices";
+import { resolveStyleId } from "../styles/registry";
 import { DEFAULT_TONE, resolveTone } from "./tone";
 
 export const VOICES = VOICE_OPTIONS.map(({ id, label }) => ({ id, label })) as ReadonlyArray<{
@@ -199,7 +200,7 @@ export async function duplicateProject(projectId: string, db: PrismaClient = def
         language: source.language,
         durationSec: source.durationSec,
         aspectRatio: source.aspectRatio,
-        style: source.style,
+        style: resolveStyleId(source.style),
         tone: source.tone,
         voice: source.voice,
         musicVolume: source.musicVolume,
@@ -239,14 +240,14 @@ export async function updateProjectStoryboard(
     }
     const existing = await tx.project.findUnique({ where: { id: projectId }, select: { style: true } });
     if (!existing) throw new Error("Proyek tidak ditemukan.");
-    const nextStyle = update.style ?? existing.style;
+    const nextStyle = resolveStyleId(update.style ?? existing.style);
     await tx.project.update({
       where: { id: projectId },
       data: {
         title: update.title,
         ...(update.musicVolume !== undefined ? { musicVolume: update.musicVolume } : {}),
         ...(update.sfxVolume !== undefined ? { sfxVolume: update.sfxVolume } : {}),
-        ...(update.style !== undefined ? { style: update.style } : {}),
+        style: nextStyle,
         ...(update.aspectRatio !== undefined ? { aspectRatio: update.aspectRatio } : {}),
         ...(update.voice !== undefined ? { voice: update.voice } : {}),
         ...(update.tone !== undefined ? { tone: update.tone } : {}),

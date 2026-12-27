@@ -1,0 +1,66 @@
+{
+  "id": "risograph",
+  "label": "Risograph",
+  "category": "Retro",
+  "description": "Kertas krem, magenta dan ungu, titik halftone, serta gerak memantul yang playful.",
+  "tags": [
+    "krem",
+    "pink",
+    "ungu",
+    "retro",
+    "halftone",
+    "ceria"
+  ],
+  "order": 21,
+  "radius": 24,
+  "colors": {
+    "bg": "#FFF1DC",
+    "bgAlt": "#FFE3C2",
+    "accent": "#FF4D8D",
+    "accentText": "#2B1B4D",
+    "text": "#2B1B4D",
+    "muted": "#5B4B6E",
+    "surface": "rgba(255,77,141,0.10)",
+    "border": "rgba(43,27,77,0.35)",
+    "transition": "#2B4EFF"
+  },
+  "fonts": {
+    "heading": "Noto Serif",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "dots",
+    "size": 22,
+    "opacity": 0.28,
+    "color": "#FF4D8D",
+    "glow": false
+  },
+  "motion": {
+    "tempo": 1.1,
+    "ease": "back.out(1.6)",
+    "entrance": "zoom",
+    "stagger": 1.1
+  },
+  "transition": {
+    "type": "zoom",
+    "durationMs": 340
+  },
+  "subtitle": {
+    "font": "DejaVu Sans Mono",
+    "fontSize": 27,
+    "color": "#FFF7E6",
+    "highlight": "#FF7AA8",
+    "outline": "#2B1B4D",
+    "outlineWidth": 3,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0.5,
+    "box": false,
+    "marginV": 200,
+    "marginH": 28
+  },
+  "musicMood": "riso",
+  "sfxSet": "riso"
+}

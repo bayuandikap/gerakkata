@@ -11,7 +11,8 @@ import { generateWordHighlightAss } from "../media/subtitles";
 import { buildSceneTimeline, buildWordTimeline, type WordTiming } from "../media/timing";
 import { renderComposition } from "../templates/render-html";
 import { renderStoryboardSceneHtml } from "../templates/scene-html";
-import { getTheme } from "../templates/themes";
+import { getStyle } from "../styles/registry";
+import { resolveMusicFileForStyle, resolveSfxFileForStyle } from "../styles/assets";
 import { clampSpeechSettings } from "../media/voice-settings";
 import type { TTSProviderName } from "../tts";
 import { synthesizeSceneSpeech } from "../tts";
@@ -21,10 +22,9 @@ import { storyboardFromDb } from "../storyboard/project";
 const ROOT = process.cwd();
 const TEMP_ROOT = "/tmp/gerakkata";
 
-/** Resolve a local SFX file for a storyboard cue (populated in M5). */
+/** Resolve a local SFX file for the default set (kept for older callers). */
 export function resolveSfxFile(cue: string): string | undefined {
-  const file = path.join(ROOT, "assets", "sfx", `${cue}.mp3`);
-  return cue !== "none" && fs.existsSync(file) ? file : undefined;
+  return resolveSfxFileForStyle({ sfxSet: "default" }, cue);
 }
 
 /**
@@ -57,7 +57,7 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
     const quality = normalizeRenderQuality(job.quality);
     const aspectRatio = job.aspectRatio === "16:9" ? "16:9" : "9:16";
     const { width, height } = getResolution(aspectRatio, quality);
-    const theme = getTheme(project.style);
+    const style = getStyle(project.style);
     const musicVolume = clampAudioVolume(project.musicVolume, 0.18);
     const sfxVolume = clampAudioVolume(project.sfxVolume, 0.45);
     const speech = clampSpeechSettings(project);
@@ -137,7 +137,8 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
         width,
         height,
         words: absoluteWords,
-        highlightColor: theme.accent,
+        highlightColor: style.subtitle.highlight,
+        subtitleStyle: style.subtitle,
       }),
       "utf8",
     );
@@ -164,7 +165,7 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
       segments.push(segmentPath);
       if (i < storyboard.scenes.length - 1 && speech.scenePauseMs > 0) {
         const gapPath = path.join(workDir, `gap-${i}.mp4`);
-        createGapVideo(theme.bg, width, height, speech.scenePauseMs, gapPath);
+        createGapVideo(style.colors.bg, width, height, speech.scenePauseMs, gapPath);
         segments.push(gapPath);
       }
       const progress = 40 + Math.round((35 * (i + 1)) / storyboard.scenes.length);
@@ -182,16 +183,16 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
     const sfx: SfxTrack[] = [];
     if (sfxVolume > 0) {
       storyboard.scenes.forEach((scene, i) => {
-        const file = resolveSfxFile(scene.sfxCue);
+        const file = resolveSfxFileForStyle(style, scene.sfxCue);
         if (file) sfx.push({ filePath: file, startMs: timeline.scenes[i].startMs, volume: sfxVolume });
       });
     }
-    const musicFile = path.join(ROOT, "assets", "music", "gerakkata-ambient.mp3");
+    const musicFile = resolveMusicFileForStyle(style);
     const mixedAudio = path.join(workDir, "mixed.m4a");
     await mixAudio({
       voices: synthesized.map((item, i) => ({ filePath: item.audioPath, startMs: timeline.scenes[i].startMs })),
       sfx,
-      musicFile: musicVolume > 0 && fs.existsSync(musicFile) ? musicFile : undefined,
+      musicFile: musicVolume > 0 ? musicFile : undefined,
       musicVolume,
       totalDurationMs: timeline.totalDurationMs,
       outputPath: mixedAudio,

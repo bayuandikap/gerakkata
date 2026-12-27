@@ -3,13 +3,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { normalizeRenderQuality, type RenderQuality } from "../media/resolution";
 import { TEMPLATE_IDS, type TemplateId } from "../storyboard/schema";
-import { getTheme } from "./themes";
+import { buildStyleCss, buildStyleRuntimeScript } from "../styles/render";
+import { getStyle } from "../styles/registry";
 
 export interface RenderSceneHtmlOptions {
   headline?: string;
   subheadline?: string;
   templateId?: TemplateId;
-  themeId: "clean" | "bold" | "calm";
+  /** Any style id from the data registry; unknown ids fall back to clean. */
+  themeId: string;
   width: number;
   height: number;
   durationSec: number;
@@ -97,7 +99,7 @@ export function renderSceneHtml(options: RenderSceneHtmlOptions): string {
   if (!TEMPLATE_IDS.includes(templateId)) {
     throw new Error(`Unknown template: ${templateId}`);
   }
-  const theme = getTheme(options.themeId);
+  const style = getStyle(options.themeId);
   // Portrait compositions use a 540x960 design grid; landscape uses 960x540.
   const landscape = options.width > options.height;
   const designWidth = landscape ? 960 : 540;
@@ -116,9 +118,11 @@ export function renderSceneHtml(options: RenderSceneHtmlOptions): string {
     SCALE: String(scale),
     OFFSET_X: String(offsetX),
     OFFSET_Y: String(offsetY),
-    BG: theme.bg,
-    ACCENT: theme.accent,
-    TEXT: theme.text,
+    BG: style.colors.bg,
+    ACCENT: style.colors.accent,
+    TEXT: style.colors.text,
+    STYLE_CSS: buildStyleCss(style),
+    STYLE_RUNTIME: buildStyleRuntimeScript(style),
     GSAP_SRC: options.gsapSrc ?? "./gsap.min.js",
     HEADLINE: escapeHtml(options.headline ?? ""),
     SUBHEADLINE: escapeHtml(options.subheadline ?? ""),

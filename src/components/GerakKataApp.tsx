@@ -34,14 +34,47 @@ import {
   type EditableScene,
   type SceneField,
 } from "../lib/storyboard/editor";
+import StylePicker from "./StylePicker";
 import ScenePreview from "./ScenePreview";
+import type { StyleCard } from "../lib/styles/schema";
 
 const DURATIONS = [30, 60, 90] as const;
-const THEMES = [
-  { id: "clean", label: "Bersih" },
-  { id: "bold", label: "Berani" },
-  { id: "calm", label: "Tenang" },
-] as const;
+const FALLBACK_STYLES: StyleCard[] = [
+  {
+    id: "clean",
+    label: "Bersih",
+    category: "Klasik",
+    description: "Gelap biru, rapi, dan fokus.",
+    tags: ["biru", "minimal"],
+    previewUrl: "/styles/clean.png",
+    previewAlt: "Pratinjau gaya Bersih",
+    colors: { bg: "#0F172A", accent: "#38BDF8", text: "#F8FAFC" },
+  },
+  {
+    id: "bold",
+    label: "Berani",
+    category: "Klasik",
+    description: "Ungu pekat dengan aksen kuning.",
+    tags: ["ungu", "kontras"],
+    previewUrl: "/styles/bold.png",
+    previewAlt: "Pratinjau gaya Berani",
+    colors: { bg: "#1A0B2E", accent: "#FBBF24", text: "#FFF7ED" },
+  },
+  {
+    id: "calm",
+    label: "Tenang",
+    category: "Klasik",
+    description: "Hijau toska lembut dan gerak pelan.",
+    tags: ["hijau", "lembut"],
+    previewUrl: "/styles/calm.png",
+    previewAlt: "Pratinjau gaya Tenang",
+    colors: { bg: "#0B2924", accent: "#5EEAD4", text: "#ECFDF5" },
+  },
+];
+
+function styleLabel(styles: StyleCard[], id: string): string {
+  return styles.find((item) => item.id === id)?.label ?? id;
+}
 const SFX_CUES = ["none", "pop", "whoosh", "ding", "impact", "transition"] as const;
 const TEMPLATE_LABELS: Record<string, string> = {
   "title-hook": "Judul pembuka",
@@ -91,7 +124,7 @@ interface FormState {
   inputText: string;
   durationSec: number;
   aspectRatio: "9:16" | "16:9";
-  style: "clean" | "bold" | "calm";
+  style: string;
   tone: Tone;
   voice: string;
 }
@@ -135,10 +168,11 @@ export default function GerakKataApp() {
   const [searchQuery, setSearchQuery] = useState("");
   const searchRef = useRef("");
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  const [styles, setStyles] = useState<StyleCard[]>(FALLBACK_STYLES);
   const [active, setActive] = useState<ProjectDto | null>(null);
   const [editable, setEditable] = useState<EditableScene[]>([]);
   const [title, setTitle] = useState("");
-  const [style, setStyle] = useState<FormState["style"]>("clean");
+  const [style, setStyle] = useState<string>("clean");
   const [tone, setTone] = useState<Tone>(DEFAULT_TONE);
   const [aspectRatio, setAspectRatio] = useState<FormState["aspectRatio"]>("9:16");
   const [voice, setVoice] = useState<string>("id-ID-GadisNeural");
@@ -203,7 +237,7 @@ export default function GerakKataApp() {
     setActive(project);
     setEditable(toEditableScenes(project));
     setTitle(project.title);
-    setStyle(project.style as FormState["style"]);
+    setStyle(project.style);
     setTone((project.tone ?? DEFAULT_TONE) as Tone);
     setAspectRatio(project.aspectRatio as FormState["aspectRatio"]);
     setVoice(project.voice);
@@ -215,6 +249,18 @@ export default function GerakKataApp() {
     setSfxVolume(project.sfxVolume ?? DEFAULT_SFX_VOLUME);
     setError(null);
     setNotice(null);
+  }, []);
+
+  // Load data-only style cards (previews are pre-rendered static PNG files).
+  useEffect(() => {
+    fetch("/api/styles", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error("Gagal memuat gaya visual."))))
+      .then((data: { styles?: StyleCard[] }) => {
+        if (Array.isArray(data.styles) && data.styles.length > 0) setStyles(data.styles);
+      })
+      .catch(() => {
+        // Keep the three legacy fallback cards so the app stays usable offline.
+      });
   }, []);
 
   useEffect(() => {
@@ -550,7 +596,7 @@ export default function GerakKataApp() {
     setActive(data.project);
     setTitle(data.project.title);
     setEditable(toEditableScenes(data.project));
-    setStyle(data.project.style as FormState["style"]);
+    setStyle(data.project.style);
     setTone((data.project.tone ?? DEFAULT_TONE) as Tone);
     setAspectRatio(data.project.aspectRatio as FormState["aspectRatio"]);
     setVoice(data.project.voice);
@@ -850,18 +896,6 @@ export default function GerakKataApp() {
                     <option value="16:9">16:9 (YouTube)</option>
                   </select>
                 </label>
-                <label className="block">
-                  <span className="font-medium text-slate-200">Tema</span>
-                  <select
-                    value={form.style}
-                    onChange={(e) => setForm({ ...form, style: e.target.value as FormState["style"] })}
-                    className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2"
-                  >
-                    {THEMES.map((t) => (
-                      <option key={t.id} value={t.id}>{t.label}</option>
-                    ))}
-                  </select>
-                </label>
                 <div className="block">
                   <label className="font-medium text-slate-200" htmlFor="create-tone">Gaya bahasa</label>
                   <select
@@ -899,6 +933,18 @@ export default function GerakKataApp() {
                     </button>
                   </div>
                 </div>
+              </div>
+              <div className="block text-sm">
+                <span className="font-medium text-slate-200">
+                  Gaya visual <span className="font-normal text-slate-500">({styleLabel(styles, form.style)})</span>
+                </span>
+                <StylePicker
+                  idPrefix="create"
+                  styles={styles}
+                  value={form.style}
+                  onChange={(nextStyle) => setForm({ ...form, style: nextStyle })}
+                  disabled={busy !== null}
+                />
               </div>
               <button
                 type="submit"
@@ -986,7 +1032,7 @@ export default function GerakKataApp() {
                   <div>
                     <h2 className="text-lg font-bold">2. Editor storyboard</h2>
                     <p className="text-xs text-slate-400">
-                      {editable.length} scene · {aspectRatio} · tema {style} · gaya {TONE_META[tone].label.toLowerCase()} · {voice}
+                      {editable.length} scene · {aspectRatio} · gaya {styleLabel(styles, style)} · bahasa {TONE_META[tone].label.toLowerCase()} · {voice}
                       {dirty && (
                         <span className="font-semibold text-amber-300"> · perubahan belum disimpan</span>
                       )}
@@ -1047,7 +1093,7 @@ export default function GerakKataApp() {
                   />
                 </label>
 
-                <div className="mt-4 grid gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="mt-4 grid gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-3">
                   <label className="block text-xs text-slate-300">
                     <span className="font-semibold">Rasio video</span>
                     <select
@@ -1059,20 +1105,6 @@ export default function GerakKataApp() {
                     >
                       <option value="9:16">9:16 (TikTok/Reels)</option>
                       <option value="16:9">16:9 (YouTube)</option>
-                    </select>
-                  </label>
-                  <label className="block text-xs text-slate-300">
-                    <span className="font-semibold">Tema visual</span>
-                    <select
-                      value={style}
-                      onChange={(e) => setStyle(e.target.value as FormState["style"])}
-                      disabled={editLocked}
-                      aria-label="Tema visual"
-                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100 disabled:opacity-50"
-                    >
-                      {THEMES.map((t) => (
-                        <option key={t.id} value={t.id}>{t.label}</option>
-                      ))}
                     </select>
                   </label>
                   <label className="block text-xs text-slate-300">
@@ -1117,6 +1149,24 @@ export default function GerakKataApp() {
                   <p className="text-[11px] text-slate-500 sm:col-span-3">
                     Berlaku untuk render berikutnya; pratinjau, subtitle, dan orientasi menyesuaikan otomatis.
                   </p>
+                </div>
+
+                <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                  <div className="text-xs text-slate-300">
+                    <span className="font-semibold">
+                      Gaya visual <span className="font-normal text-slate-500">({styleLabel(styles, style)})</span>
+                    </span>
+                    <span className="ml-2 text-[11px] text-slate-500">
+                      Warna, font, latar, gerak, transisi, subtitle, musik, dan efek suara mengikuti gaya.
+                    </span>
+                  </div>
+                  <StylePicker
+                    idPrefix="editor"
+                    styles={styles}
+                    value={style}
+                    onChange={setStyle}
+                    disabled={editLocked}
+                  />
                 </div>
 
                 <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4">

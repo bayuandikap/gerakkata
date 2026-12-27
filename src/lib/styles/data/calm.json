@@ -1,0 +1,64 @@
+{
+  "id": "calm",
+  "label": "Tenang",
+  "category": "Klasik",
+  "description": "Hijau toska lembut, gerak pelan, dan suasana yang menenangkan.",
+  "tags": [
+    "hijau",
+    "toska",
+    "lembut",
+    "lambat",
+    "tenang"
+  ],
+  "order": 3,
+  "radius": 22,
+  "colors": {
+    "bg": "#0B2924",
+    "bgAlt": "#134E4A",
+    "accent": "#5EEAD4",
+    "accentText": "#042F2E",
+    "text": "#ECFDF5",
+    "muted": "#A7F3D0",
+    "surface": "rgba(255,255,255,0.05)",
+    "border": "rgba(94,234,212,0.24)",
+    "transition": "#5EEAD4"
+  },
+  "fonts": {
+    "heading": "Noto Serif",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "gradient",
+    "size": 40,
+    "opacity": 0.2,
+    "glow": true
+  },
+  "motion": {
+    "tempo": 0.85,
+    "ease": "sine.out",
+    "entrance": "fade",
+    "stagger": 1.15
+  },
+  "transition": {
+    "type": "fade",
+    "durationMs": 520
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 29,
+    "color": "#FFFFFF",
+    "highlight": "#5EEAD4",
+    "outline": "#0B2924",
+    "outlineWidth": 2,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 210,
+    "marginH": 36
+  },
+  "musicMood": "ambient",
+  "sfxSet": "default"
+}

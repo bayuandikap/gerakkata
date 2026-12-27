@@ -1,0 +1,64 @@
+{
+  "id": "clean",
+  "label": "Bersih",
+  "category": "Klasik",
+  "description": "Gelap biru, rapi, dan fokus. Cocok untuk tips dan edukasi umum.",
+  "tags": [
+    "biru",
+    "gelap",
+    "minimal",
+    "default",
+    "rapi"
+  ],
+  "order": 1,
+  "radius": 18,
+  "colors": {
+    "bg": "#0F172A",
+    "bgAlt": "#172554",
+    "accent": "#38BDF8",
+    "accentText": "#08121f",
+    "text": "#F8FAFC",
+    "muted": "#CBD5E1",
+    "surface": "rgba(255,255,255,0.06)",
+    "border": "rgba(255,255,255,0.16)",
+    "transition": "#38BDF8"
+  },
+  "fonts": {
+    "heading": "Noto Sans",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "gradient",
+    "size": 40,
+    "opacity": 0.2,
+    "glow": true
+  },
+  "motion": {
+    "tempo": 1.0,
+    "ease": "power3.out",
+    "entrance": "rise",
+    "stagger": 1.0
+  },
+  "transition": {
+    "type": "fade",
+    "durationMs": 350
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 30,
+    "color": "#FFFFFF",
+    "highlight": "#38BDF8",
+    "outline": "#111820",
+    "outlineWidth": 2,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 210,
+    "marginH": 36
+  },
+  "musicMood": "ambient",
+  "sfxSet": "default"
+}

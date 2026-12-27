@@ -1,0 +1,66 @@
+{
+  "id": "chalkboard",
+  "label": "Papan Kapur",
+  "category": "Kreatif",
+  "description": "Hijau papan sekolah dengan serif kapur, aksen kuning, dan gerak pelan.",
+  "tags": [
+    "hijau",
+    "kapur",
+    "sekolah",
+    "serif",
+    "kuning",
+    "klasik"
+  ],
+  "order": 11,
+  "radius": 12,
+  "colors": {
+    "bg": "#12372A",
+    "bgAlt": "#0B2B22",
+    "accent": "#FDE047",
+    "accentText": "#0B2B22",
+    "text": "#F8FAFC",
+    "muted": "#D1E7DD",
+    "surface": "rgba(255,255,255,0.06)",
+    "border": "rgba(255,255,255,0.22)",
+    "transition": "#FDE047"
+  },
+  "fonts": {
+    "heading": "Noto Serif",
+    "body": "DejaVu Serif",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "dots",
+    "size": 18,
+    "opacity": 0.22,
+    "color": "#F8FAFC",
+    "glow": false
+  },
+  "motion": {
+    "tempo": 0.85,
+    "ease": "sine.out",
+    "entrance": "slide",
+    "stagger": 1.25
+  },
+  "transition": {
+    "type": "fade",
+    "durationMs": 520
+  },
+  "subtitle": {
+    "font": "Noto Serif",
+    "fontSize": 30,
+    "color": "#F8FAFC",
+    "highlight": "#FDE047",
+    "outline": "#0B2B22",
+    "outlineWidth": 3,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0.5,
+    "box": false,
+    "marginV": 205,
+    "marginH": 36
+  },
+  "musicMood": "chalk",
+  "sfxSet": "chalk"
+}

@@ -6,6 +6,7 @@ import {
   type SceneRegenerateRequest,
   type StoryboardRequest,
 } from "./prompt";
+import { resolveStyleId } from "../styles/registry";
 import { SceneSchema, StoryboardSchema, normalizeLanguage, type Scene, type Storyboard } from "./schema";
 
 export interface GenerateStoryboardOptions {
@@ -54,11 +55,12 @@ export function formatZodIssues(error: z.ZodError): string {
 export function normalizeStoryboardMetadata(json: unknown, request: StoryboardRequest): unknown {
   if (json === null || typeof json !== "object" || Array.isArray(json)) return json;
   const record = json as Record<string, unknown>;
+  const style = resolveStyleId(request.style);
   return {
     ...record,
     language: normalizeLanguage(record.language, request.language),
     aspectRatio: request.aspectRatio,
-    style: request.style,
+    style,
   };
 }
 
@@ -109,11 +111,12 @@ export async function generateStoryboard(
     }
 
     // Align top-level metadata with the user's request so the editor cannot drift.
+    const requestedStyle = resolveStyleId(request.style);
     const storyboard: Storyboard = {
       ...parsed.data,
       language: request.language,
       aspectRatio: request.aspectRatio,
-      style: request.style,
+      style: requestedStyle,
     };
 
     const banned = findStoryboardBannedPhrases(storyboard);

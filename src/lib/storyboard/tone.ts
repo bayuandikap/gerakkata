@@ -1,7 +1,9 @@
-import { DEFAULT_TONE, ToneSchema, type Tone } from "./schema";
+import { z } from "zod";
 
-export { DEFAULT_TONE, ToneSchema };
-export type { Tone };
+/** Project narration tone. Kept free of server-only imports so the client UI can use it. */
+export const ToneSchema = z.enum(["santai", "edukatif", "promosi", "formal"]);
+export type Tone = z.infer<typeof ToneSchema>;
+export const DEFAULT_TONE: Tone = "santai";
 
 export interface ToneMeta {
   id: Tone;

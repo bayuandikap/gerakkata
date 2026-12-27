@@ -48,7 +48,7 @@ export const VOICE_OPTIONS: VoiceOption[] = [
 
 export const DEFAULT_VOICE: VoiceId = "id-ID-GadisNeural";
 
-export function isKnownVoice(id: string): boolean {
+export function isKnownVoice(id: string): id is VoiceId {
   return (VOICE_IDS as readonly string[]).includes(id);
 }
 

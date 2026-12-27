@@ -1,0 +1,67 @@
+{
+  "id": "neon",
+  "label": "Neon Malam",
+  "category": "Modern",
+  "description": "Latar biru malam dengan garis pindai, aksen sian-magenta, dan gerak cepat berkilau.",
+  "tags": [
+    "gelap",
+    "neon",
+    "sian",
+    "magenta",
+    "mono",
+    "malam",
+    "modern"
+  ],
+  "order": 30,
+  "radius": 10,
+  "colors": {
+    "bg": "#070B1A",
+    "bgAlt": "#111A3A",
+    "accent": "#22F3FF",
+    "accentText": "#04111A",
+    "text": "#E6FBFF",
+    "muted": "#9CC7D8",
+    "surface": "rgba(34,243,255,0.08)",
+    "border": "rgba(34,243,255,0.35)",
+    "transition": "#FF3DF2"
+  },
+  "fonts": {
+    "heading": "Noto Mono",
+    "body": "Noto Sans",
+    "mono": "Noto Mono"
+  },
+  "background": {
+    "kind": "scanlines",
+    "size": 5,
+    "opacity": 0.18,
+    "color": "#22F3FF",
+    "glow": true
+  },
+  "motion": {
+    "tempo": 1.25,
+    "ease": "circ.out",
+    "entrance": "blur",
+    "stagger": 0.65
+  },
+  "transition": {
+    "type": "glitch",
+    "durationMs": 300
+  },
+  "subtitle": {
+    "font": "Noto Mono",
+    "fontSize": 28,
+    "color": "#E6FBFF",
+    "highlight": "#FF3DF2",
+    "outline": "#050812",
+    "outlineWidth": 3,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 1.5,
+    "box": false,
+    "marginV": 200,
+    "marginH": 32
+  },
+  "musicMood": "neon",
+  "sfxSet": "neon"
+}

@@ -1,0 +1,65 @@
+{
+  "id": "bold",
+  "label": "Berani",
+  "category": "Klasik",
+  "description": "Ungu pekat dengan aksen kuning dan gerak cepat yang menonjol.",
+  "tags": [
+    "ungu",
+    "kuning",
+    "kontras",
+    "cepat",
+    "energik"
+  ],
+  "order": 2,
+  "radius": 16,
+  "colors": {
+    "bg": "#1A0B2E",
+    "bgAlt": "#3B1D5A",
+    "accent": "#FBBF24",
+    "accentText": "#1A0B2E",
+    "text": "#FFF7ED",
+    "muted": "#FDE68A",
+    "surface": "rgba(255,255,255,0.07)",
+    "border": "rgba(251,191,36,0.32)",
+    "transition": "#FBBF24"
+  },
+  "fonts": {
+    "heading": "Noto Sans",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "rays",
+    "size": 40,
+    "opacity": 0.1,
+    "color": "#FBBF24",
+    "glow": true
+  },
+  "motion": {
+    "tempo": 1.18,
+    "ease": "back.out(1.4)",
+    "entrance": "zoom",
+    "stagger": 0.85
+  },
+  "transition": {
+    "type": "zoom",
+    "durationMs": 280
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 31,
+    "color": "#FFFFFF",
+    "highlight": "#FBBF24",
+    "outline": "#1A0B2E",
+    "outlineWidth": 2,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 210,
+    "marginH": 36
+  },
+  "musicMood": "ambient",
+  "sfxSet": "default"
+}
