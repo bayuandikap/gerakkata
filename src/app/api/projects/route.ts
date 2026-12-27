@@ -3,6 +3,7 @@ import { apiError } from "../../../lib/api/errors";
 import { PROJECT_INCLUDE, serializeProject } from "../../../lib/api/serialize";
 import { prisma } from "../../../lib/db";
 import { getLLMProvider } from "../../../lib/llm";
+import { formatLLMErrorForUser } from "../../../lib/llm/errors";
 import { CreateProjectSchema, createProjectFromStoryboard } from "../../../lib/storyboard/project";
 import { generateStoryboard } from "../../../lib/storyboard/service";
 
@@ -40,6 +41,7 @@ export async function POST(request: Request) {
         aspectRatio: body.aspectRatio,
         style: body.style,
         language: body.language,
+        tone: body.tone,
       },
       { provider: getLLMProvider(), maxAttempts: 3 },
     );
@@ -51,8 +53,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ project: serializeProject(full), attempts }, { status: 201 });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (message.includes("GEMINI_API_KEY") || message.includes("Gemini API error")) {
-      return NextResponse.json({ error: message }, { status: 502 });
+    if (message.includes("GEMINI_API_KEY")) {
+      return NextResponse.json({ error: formatLLMErrorForUser(error) }, { status: 503 });
+    }
+    if (message.includes("Gemini API error") || message.includes("Gemini blocked")) {
+      return NextResponse.json({ error: formatLLMErrorForUser(error) }, { status: 502 });
     }
     return apiError(error, 400);
   }

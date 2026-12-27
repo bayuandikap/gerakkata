@@ -7,6 +7,7 @@ import {
   SceneSchema,
   StoryboardSchema,
   ThemeSchema,
+  ToneSchema,
   type Scene,
   type Storyboard,
 } from "./schema";
@@ -27,6 +28,7 @@ import {
   clampSpeechSettings,
 } from "../media/voice-settings";
 import { VOICE_IDS, VOICE_OPTIONS } from "../tts/voices";
+import { DEFAULT_TONE, resolveTone } from "./tone";
 
 export const VOICES = VOICE_OPTIONS.map(({ id, label }) => ({ id, label })) as ReadonlyArray<{
   id: string;
@@ -42,6 +44,7 @@ export const CreateProjectSchema = z.object({
   style: ThemeSchema,
   language: LanguageSchema.default("id"),
   voice: VoiceSchema.default("id-ID-GadisNeural"),
+  tone: ToneSchema.optional(),
   speechRate: z.number().int().min(MIN_SPEECH_RATE).max(MAX_SPEECH_RATE).optional(),
   speechPitch: z.number().int().min(MIN_SPEECH_PITCH).max(MAX_SPEECH_PITCH).optional(),
   sentencePauseMs: z.number().int().min(MIN_SENTENCE_PAUSE_MS).max(MAX_SENTENCE_PAUSE_MS).optional(),
@@ -56,6 +59,7 @@ export const UpdateProjectSchema = z.object({
   style: ThemeSchema.optional(),
   aspectRatio: AspectRatioSchema.optional(),
   voice: VoiceSchema.optional(),
+  tone: ToneSchema.optional(),
   speechRate: z.number().int().min(MIN_SPEECH_RATE).max(MAX_SPEECH_RATE).optional(),
   speechPitch: z.number().int().min(MIN_SPEECH_PITCH).max(MAX_SPEECH_PITCH).optional(),
   sentencePauseMs: z.number().int().min(MIN_SENTENCE_PAUSE_MS).max(MAX_SENTENCE_PAUSE_MS).optional(),
@@ -73,6 +77,7 @@ export interface DbProject {
   durationSec: number;
   aspectRatio: string;
   style: string;
+  tone?: string;
   voice: string;
   speechRate?: number;
   speechPitch?: number;
@@ -137,6 +142,7 @@ export async function createProjectFromStoryboard(
         durationSec: input.durationSec,
         aspectRatio: input.aspectRatio,
         style: input.style,
+        tone: resolveTone(input.tone),
         voice: voice ?? input.voice,
         ...speech,
         status: "draft",
@@ -194,6 +200,7 @@ export async function duplicateProject(projectId: string, db: PrismaClient = def
         durationSec: source.durationSec,
         aspectRatio: source.aspectRatio,
         style: source.style,
+        tone: source.tone,
         voice: source.voice,
         musicVolume: source.musicVolume,
         sfxVolume: source.sfxVolume,
@@ -242,6 +249,7 @@ export async function updateProjectStoryboard(
         ...(update.style !== undefined ? { style: update.style } : {}),
         ...(update.aspectRatio !== undefined ? { aspectRatio: update.aspectRatio } : {}),
         ...(update.voice !== undefined ? { voice: update.voice } : {}),
+        ...(update.tone !== undefined ? { tone: update.tone } : {}),
         ...(update.speechRate !== undefined ? { speechRate: update.speechRate } : {}),
         ...(update.speechPitch !== undefined ? { speechPitch: update.speechPitch } : {}),
         ...(update.sentencePauseMs !== undefined ? { sentencePauseMs: update.sentencePauseMs } : {}),

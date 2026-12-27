@@ -23,8 +23,10 @@ import {
   LanguageSchema,
   SceneSchema,
   ThemeSchema,
+  ToneSchema,
   type Scene,
 } from "./schema";
+import { DEFAULT_TONE, resolveTone } from "./tone";
 import { storyboardFromDb, VoiceSchema, type DbProject, type DbScene } from "./project";
 
 export const TRANSFER_FORMAT = "gerakkata.storyboard" as const;
@@ -40,6 +42,7 @@ export const StoryboardTransferSchema = z
     durationSec: DurationSchema,
     aspectRatio: AspectRatioSchema,
     style: ThemeSchema,
+    tone: ToneSchema.default(DEFAULT_TONE),
     voice: VoiceSchema,
     musicVolume: z.number().min(0).max(1).default(DEFAULT_MUSIC_VOLUME),
     sfxVolume: z.number().min(0).max(1).default(DEFAULT_SFX_VOLUME),
@@ -74,6 +77,7 @@ export function buildStoryboardTransfer(
     durationSec: project.durationSec,
     aspectRatio: storyboard.aspectRatio,
     style: storyboard.style,
+    tone: resolveTone(project.tone),
     voice: project.voice,
     musicVolume: clampAudioVolume(project.musicVolume, DEFAULT_MUSIC_VOLUME),
     sfxVolume: clampAudioVolume(project.sfxVolume, DEFAULT_SFX_VOLUME),
@@ -108,6 +112,7 @@ export async function importStoryboardTransfer(
         durationSec: normalized.durationSec,
         aspectRatio: normalized.aspectRatio,
         style: normalized.style,
+        tone: normalized.tone,
         voice: normalized.voice,
         musicVolume: normalized.musicVolume,
         sfxVolume: normalized.sfxVolume,

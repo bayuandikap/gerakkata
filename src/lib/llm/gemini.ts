@@ -1,4 +1,11 @@
-import { buildUserPrompt, SYSTEM_INSTRUCTION, type StoryboardRequest } from "../storyboard/prompt";
+import {
+  buildSceneRegeneratePrompt,
+  buildUserPrompt,
+  SCENE_SYSTEM_INSTRUCTION,
+  SYSTEM_INSTRUCTION,
+  type SceneRegenerateRequest,
+  type StoryboardRequest,
+} from "../storyboard/prompt";
 import type { LLMGenerateOptions, LLMProvider } from "./provider";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
@@ -21,11 +28,15 @@ export class GeminiLLMProvider implements LLMProvider {
     this.model = model ?? process.env.GEMINI_MODEL ?? DEFAULT_GEMINI_MODEL;
   }
 
-  async generateStoryboard(request: StoryboardRequest, options: LLMGenerateOptions = {}): Promise<string> {
+  private async requestJson(
+    systemInstruction: string,
+    userPrompt: string,
+    options: LLMGenerateOptions = {},
+  ): Promise<string> {
     const url = `${GEMINI_ENDPOINT}/${encodeURIComponent(this.model)}:generateContent`;
     const body = {
-      system_instruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
-      contents: [{ role: "user", parts: [{ text: buildUserPrompt(request, options.feedback) }] }],
+      system_instruction: { parts: [{ text: systemInstruction }] },
+      contents: [{ role: "user", parts: [{ text: userPrompt }] }],
       generationConfig: {
         responseMimeType: "application/json",
         temperature: 0.7,
@@ -57,5 +68,17 @@ export class GeminiLLMProvider implements LLMProvider {
     const text = payload.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
     if (!text.trim()) throw new Error("Gemini returned an empty response");
     return text;
+  }
+
+  async generateStoryboard(request: StoryboardRequest, options: LLMGenerateOptions = {}): Promise<string> {
+    return this.requestJson(SYSTEM_INSTRUCTION, buildUserPrompt(request, options.feedback), options);
+  }
+
+  async generateScene(request: SceneRegenerateRequest, options: LLMGenerateOptions = {}): Promise<string> {
+    return this.requestJson(
+      SCENE_SYSTEM_INSTRUCTION,
+      buildSceneRegeneratePrompt(request, options.feedback),
+      options,
+    );
   }
 }

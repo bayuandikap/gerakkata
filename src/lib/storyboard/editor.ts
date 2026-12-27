@@ -1,5 +1,6 @@
 import type { ProjectDto } from "../api/types";
 import { DEFAULT_MUSIC_VOLUME, DEFAULT_SFX_VOLUME } from "../media/audio-settings";
+import { DEFAULT_TONE } from "./tone";
 import {
   DEFAULT_SCENE_PAUSE_MS,
   DEFAULT_SENTENCE_PAUSE_MS,
@@ -215,6 +216,7 @@ export interface DraftProjectSettings {
   musicVolume: number;
   sfxVolume: number;
   style: string;
+  tone: string;
   aspectRatio: string;
   voice: string;
   speechRate: number;
@@ -227,6 +229,7 @@ export function projectSignature(project: ProjectDto): string {
   return stableStringify({
     title: project.title,
     style: project.style,
+    tone: project.tone ?? DEFAULT_TONE,
     aspectRatio: project.aspectRatio,
     voice: project.voice,
     musicVolume: project.musicVolume,
@@ -253,6 +256,7 @@ export function draftSignature(
   return stableStringify({
     title,
     style: settings.style,
+    tone: settings.tone,
     aspectRatio: settings.aspectRatio,
     voice: settings.voice,
     musicVolume: settings.musicVolume,
@@ -276,6 +280,7 @@ export function isDraftDirty(
     musicVolume: settings?.musicVolume ?? project.musicVolume,
     sfxVolume: settings?.sfxVolume ?? project.sfxVolume,
     style: settings?.style ?? project.style,
+    tone: settings?.tone ?? project.tone ?? DEFAULT_TONE,
     aspectRatio: settings?.aspectRatio ?? project.aspectRatio,
     voice: settings?.voice ?? project.voice,
     speechRate: settings?.speechRate ?? project.speechRate ?? DEFAULT_SPEECH_RATE,

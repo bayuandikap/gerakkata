@@ -19,6 +19,7 @@ import {
 } from "../lib/media/voice-settings";
 import type { PronunciationEntry } from "../lib/tts/normalize";
 import { VOICE_OPTIONS } from "../lib/tts/voices";
+import { DEFAULT_TONE, TONE_META, TONE_OPTIONS, type Tone } from "../lib/storyboard/tone";
 import {
   TEMPLATE_FIELDS,
   buildScenePayload,
@@ -91,6 +92,7 @@ interface FormState {
   durationSec: number;
   aspectRatio: "9:16" | "16:9";
   style: "clean" | "bold" | "calm";
+  tone: Tone;
   voice: string;
 }
 
@@ -137,6 +139,7 @@ export default function GerakKataApp() {
   const [editable, setEditable] = useState<EditableScene[]>([]);
   const [title, setTitle] = useState("");
   const [style, setStyle] = useState<FormState["style"]>("clean");
+  const [tone, setTone] = useState<Tone>(DEFAULT_TONE);
   const [aspectRatio, setAspectRatio] = useState<FormState["aspectRatio"]>("9:16");
   const [voice, setVoice] = useState<string>("id-ID-GadisNeural");
   const [speechRate, setSpeechRate] = useState(DEFAULT_SPEECH_RATE);
@@ -149,6 +152,7 @@ export default function GerakKataApp() {
   const [pronunciationBusy, setPronunciationBusy] = useState(false);
   const [pronunciationNote, setPronunciationNote] = useState<string | null>(null);
   const [sampleVoiceBusy, setSampleVoiceBusy] = useState<string | null>(null);
+  const [regeneratingKey, setRegeneratingKey] = useState<string | null>(null);
   const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
   const sampleUrlRef = useRef<string | null>(null);
   const [form, setForm] = useState<FormState>({
@@ -156,6 +160,7 @@ export default function GerakKataApp() {
     durationSec: 60,
     aspectRatio: "9:16",
     style: "clean",
+    tone: DEFAULT_TONE,
     voice: "id-ID-GadisNeural",
   });
   const [busy, setBusy] = useState<
@@ -169,6 +174,7 @@ export default function GerakKataApp() {
     musicVolume,
     sfxVolume,
     style,
+    tone,
     aspectRatio,
     voice,
     speechRate,
@@ -198,6 +204,7 @@ export default function GerakKataApp() {
     setEditable(toEditableScenes(project));
     setTitle(project.title);
     setStyle(project.style as FormState["style"]);
+    setTone((project.tone ?? DEFAULT_TONE) as Tone);
     setAspectRatio(project.aspectRatio as FormState["aspectRatio"]);
     setVoice(project.voice);
     setSpeechRate(project.speechRate ?? DEFAULT_SPEECH_RATE);
@@ -449,6 +456,61 @@ export default function GerakKataApp() {
     });
   }
 
+  async function handleRegenerateScene(index: number) {
+    if (!active) return;
+    const scene = editable[index];
+    if (!scene) return;
+    setRegeneratingKey(scene.key);
+    setError(null);
+    setNotice(null);
+    try {
+      const data = await apiFetch<{
+        scene: {
+          templateId: string;
+          narration: string;
+          onScreenText: Record<string, unknown>;
+          visualParams: Record<string, unknown>;
+          sfxCue: string;
+        };
+        attempts: number;
+      }>(`/api/projects/${active.id}/regenerate-scene`, {
+        method: "POST",
+        body: JSON.stringify({
+          templateId: scene.templateId,
+          tone,
+          style,
+          sceneIndex: index + 1,
+          sceneCount: editable.length,
+          narration: scene.narration,
+          onScreenText: scene.onScreenText,
+          visualParams: scene.visualParams,
+          sfxCue: scene.sfxCue,
+        }),
+      });
+      setEditable((prev) =>
+        prev.map((item, i) =>
+          i === index
+            ? {
+                ...item,
+                templateId: data.scene.templateId,
+                narration: data.scene.narration,
+                onScreenText: data.scene.onScreenText,
+                visualParams: data.scene.visualParams,
+                sfxCue: data.scene.sfxCue,
+              }
+            : item,
+        ),
+      );
+      setNotice(
+        `Scene ${index + 1} diregenerasi (${data.attempts} percobaan) di draf. Perubahan belum disimpan.`,
+      );
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setRegeneratingKey(null);
+    }
+  }
+
   function moveScene(index: number, delta: -1 | 1) {
     setEditable((prev) => {
       const target = index + delta;
@@ -474,6 +536,7 @@ export default function GerakKataApp() {
         title,
         scenes: buildScenePayload(editable, style),
         style,
+        tone,
         aspectRatio,
         voice,
         musicVolume,
@@ -488,6 +551,7 @@ export default function GerakKataApp() {
     setTitle(data.project.title);
     setEditable(toEditableScenes(data.project));
     setStyle(data.project.style as FormState["style"]);
+    setTone((data.project.tone ?? DEFAULT_TONE) as Tone);
     setAspectRatio(data.project.aspectRatio as FormState["aspectRatio"]);
     setVoice(data.project.voice);
     setSpeechRate(data.project.speechRate ?? DEFAULT_SPEECH_RATE);
@@ -678,6 +742,7 @@ export default function GerakKataApp() {
         setEditable([]);
         setTitle("");
         setStyle("clean");
+        setTone(DEFAULT_TONE);
         setAspectRatio("9:16");
         setVoice("id-ID-GadisNeural");
         setSpeechRate(DEFAULT_SPEECH_RATE);
@@ -798,6 +863,20 @@ export default function GerakKataApp() {
                   </select>
                 </label>
                 <div className="block">
+                  <label className="font-medium text-slate-200" htmlFor="create-tone">Gaya bahasa</label>
+                  <select
+                    id="create-tone"
+                    value={form.tone}
+                    onChange={(e) => setForm({ ...form, tone: e.target.value as Tone })}
+                    className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2"
+                  >
+                    {TONE_OPTIONS.map((option) => (
+                      <option key={option.id} value={option.id}>{option.label}</option>
+                    ))}
+                  </select>
+                  <span className="mt-1 block text-[11px] text-slate-500">{TONE_META[form.tone].description}</span>
+                </div>
+                <div className="block">
                   <label className="font-medium text-slate-200" htmlFor="create-voice">Suara</label>
                   <div className="mt-1.5 flex gap-1.5">
                     <select
@@ -907,7 +986,7 @@ export default function GerakKataApp() {
                   <div>
                     <h2 className="text-lg font-bold">2. Editor storyboard</h2>
                     <p className="text-xs text-slate-400">
-                      {editable.length} scene · {aspectRatio} · tema {style} · {voice}
+                      {editable.length} scene · {aspectRatio} · tema {style} · gaya {TONE_META[tone].label.toLowerCase()} · {voice}
                       {dirty && (
                         <span className="font-semibold text-amber-300"> · perubahan belum disimpan</span>
                       )}
@@ -968,7 +1047,7 @@ export default function GerakKataApp() {
                   />
                 </label>
 
-                <div className="mt-4 grid gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-3">
+                <div className="mt-4 grid gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-2 lg:grid-cols-4">
                   <label className="block text-xs text-slate-300">
                     <span className="font-semibold">Rasio video</span>
                     <select
@@ -993,6 +1072,20 @@ export default function GerakKataApp() {
                     >
                       {THEMES.map((t) => (
                         <option key={t.id} value={t.id}>{t.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block text-xs text-slate-300">
+                    <span className="font-semibold">Gaya bahasa</span>
+                    <select
+                      value={tone}
+                      onChange={(e) => setTone(e.target.value as Tone)}
+                      disabled={editLocked}
+                      aria-label="Gaya bahasa"
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100 disabled:opacity-50"
+                    >
+                      {TONE_OPTIONS.map((option) => (
+                        <option key={option.id} value={option.id}>{option.label}</option>
                       ))}
                     </select>
                   </label>
@@ -1250,6 +1343,16 @@ export default function GerakKataApp() {
                             className="rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:border-sky-400 disabled:opacity-30"
                           >
                             ↓
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRegenerateScene(index)}
+                            disabled={editLocked || regeneratingKey !== null}
+                            title="Tulis ulang scene ini dengan AI (template dan tone tetap)"
+                            aria-label={`Regenerasi scene ${index + 1}`}
+                            className="rounded-md border border-sky-500/40 px-2 py-1 text-xs font-semibold text-sky-300 hover:border-sky-400 disabled:opacity-30"
+                          >
+                            {regeneratingKey === scene.key ? "Meregenerasi..." : "Regenerasi"}
                           </button>
                           <button
                             type="button"

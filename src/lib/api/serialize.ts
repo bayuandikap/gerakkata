@@ -42,6 +42,7 @@ export function serializeProject(project: {
   durationSec: number;
   aspectRatio: string;
   style: string;
+  tone: string;
   voice: string;
   musicVolume: number;
   sfxVolume: number;
@@ -75,6 +76,7 @@ export function serializeProject(project: {
     durationSec: project.durationSec,
     aspectRatio: project.aspectRatio,
     style: project.style,
+    tone: project.tone,
     voice: project.voice,
     musicVolume: project.musicVolume,
     sfxVolume: project.sfxVolume,

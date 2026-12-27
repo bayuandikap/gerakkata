@@ -2,6 +2,9 @@ import { z } from "zod";
 
 export const SfxCueSchema = z.enum(["none", "pop", "whoosh", "ding", "impact", "transition"]);
 export const ThemeSchema = z.enum(["clean", "bold", "calm"]);
+export const ToneSchema = z.enum(["santai", "edukatif", "promosi", "formal"]);
+export type Tone = z.infer<typeof ToneSchema>;
+export const DEFAULT_TONE: Tone = "santai";
 export const AspectRatioSchema = z.enum(["9:16", "16:9"]);
 export const LanguageSchema = z.enum(["id", "en"]);
 export const DurationSchema = z.union([z.literal(30), z.literal(60), z.literal(90)]);
