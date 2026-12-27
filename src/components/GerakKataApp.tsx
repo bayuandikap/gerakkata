@@ -1722,7 +1722,7 @@ export default function GerakKataApp() {
         </div>
       </div>
       <footer className="mt-10 border-t border-slate-800 pt-5 text-center text-[11px] text-slate-500">
-        Teknik &amp; inspirasi gaya visual: Lemo-Opuscar oleh Lemomo (LemoLab) — kode MIT; dokumen CC BY-NC tidak disalin.
+        Teknik &amp; inspirasi gaya visual: <a href="https://github.com/lemomo-ai/lemo-opuscar" target="_blank" rel="noopener noreferrer" className="underline hover:text-slate-300">Lemo-Opuscar oleh Lemomo (LemoLab)</a> — kode MIT; dokumen CC BY-NC tidak disalin.
         {" "}Lihat <code>THIRD_PARTY.md</code> untuk atribusi lengkap.
       </footer>
     </main>
