@@ -11,13 +11,29 @@ import {
   type Storyboard,
 } from "./schema";
 import { z } from "zod";
+import {
+  DEFAULT_SCENE_PAUSE_MS,
+  DEFAULT_SENTENCE_PAUSE_MS,
+  DEFAULT_SPEECH_PITCH,
+  DEFAULT_SPEECH_RATE,
+  MAX_SCENE_PAUSE_MS,
+  MAX_SENTENCE_PAUSE_MS,
+  MAX_SPEECH_PITCH,
+  MAX_SPEECH_RATE,
+  MIN_SCENE_PAUSE_MS,
+  MIN_SENTENCE_PAUSE_MS,
+  MIN_SPEECH_PITCH,
+  MIN_SPEECH_RATE,
+  clampSpeechSettings,
+} from "../media/voice-settings";
+import { VOICE_IDS, VOICE_OPTIONS } from "../tts/voices";
 
-export const VOICES = [
-  { id: "id-ID-GadisNeural", label: "Gadis (perempuan)" },
-  { id: "id-ID-ArdiNeural", label: "Ardi (laki-laki)" },
-] as const;
+export const VOICES = VOICE_OPTIONS.map(({ id, label }) => ({ id, label })) as ReadonlyArray<{
+  id: string;
+  label: string;
+}>;
 
-export const VoiceSchema = z.enum(["id-ID-GadisNeural", "id-ID-ArdiNeural"]);
+export const VoiceSchema = z.enum(VOICE_IDS);
 
 export const CreateProjectSchema = z.object({
   inputText: z.string().trim().min(3, "Ide terlalu pendek").max(4000, "Ide terlalu panjang"),
@@ -26,6 +42,10 @@ export const CreateProjectSchema = z.object({
   style: ThemeSchema,
   language: LanguageSchema.default("id"),
   voice: VoiceSchema.default("id-ID-GadisNeural"),
+  speechRate: z.number().int().min(MIN_SPEECH_RATE).max(MAX_SPEECH_RATE).optional(),
+  speechPitch: z.number().int().min(MIN_SPEECH_PITCH).max(MAX_SPEECH_PITCH).optional(),
+  sentencePauseMs: z.number().int().min(MIN_SENTENCE_PAUSE_MS).max(MAX_SENTENCE_PAUSE_MS).optional(),
+  scenePauseMs: z.number().int().min(MIN_SCENE_PAUSE_MS).max(MAX_SCENE_PAUSE_MS).optional(),
 });
 
 export const UpdateProjectSchema = z.object({
@@ -36,6 +56,10 @@ export const UpdateProjectSchema = z.object({
   style: ThemeSchema.optional(),
   aspectRatio: AspectRatioSchema.optional(),
   voice: VoiceSchema.optional(),
+  speechRate: z.number().int().min(MIN_SPEECH_RATE).max(MAX_SPEECH_RATE).optional(),
+  speechPitch: z.number().int().min(MIN_SPEECH_PITCH).max(MAX_SPEECH_PITCH).optional(),
+  sentencePauseMs: z.number().int().min(MIN_SENTENCE_PAUSE_MS).max(MAX_SENTENCE_PAUSE_MS).optional(),
+  scenePauseMs: z.number().int().min(MIN_SCENE_PAUSE_MS).max(MAX_SCENE_PAUSE_MS).optional(),
 });
 
 export type CreateProjectInput = z.infer<typeof CreateProjectSchema>;
@@ -50,6 +74,10 @@ export interface DbProject {
   aspectRatio: string;
   style: string;
   voice: string;
+  speechRate?: number;
+  speechPitch?: number;
+  sentencePauseMs?: number;
+  scenePauseMs?: number;
   status: string;
 }
 
@@ -94,6 +122,12 @@ export async function createProjectFromStoryboard(
   voice?: string,
   db: PrismaClient = defaultPrisma,
 ) {
+  const speech = clampSpeechSettings({
+    speechRate: input.speechRate ?? DEFAULT_SPEECH_RATE,
+    speechPitch: input.speechPitch ?? DEFAULT_SPEECH_PITCH,
+    sentencePauseMs: input.sentencePauseMs ?? DEFAULT_SENTENCE_PAUSE_MS,
+    scenePauseMs: input.scenePauseMs ?? DEFAULT_SCENE_PAUSE_MS,
+  });
   return db.$transaction(async (tx) => {
     const project = await tx.project.create({
       data: {
@@ -104,6 +138,7 @@ export async function createProjectFromStoryboard(
         aspectRatio: input.aspectRatio,
         style: input.style,
         voice: voice ?? input.voice,
+        ...speech,
         status: "draft",
       },
     });
@@ -162,6 +197,10 @@ export async function duplicateProject(projectId: string, db: PrismaClient = def
         voice: source.voice,
         musicVolume: source.musicVolume,
         sfxVolume: source.sfxVolume,
+        speechRate: source.speechRate,
+        speechPitch: source.speechPitch,
+        sentencePauseMs: source.sentencePauseMs,
+        scenePauseMs: source.scenePauseMs,
         status: "draft",
         scenes: {
           create: source.scenes.map((scene) => ({
@@ -203,6 +242,10 @@ export async function updateProjectStoryboard(
         ...(update.style !== undefined ? { style: update.style } : {}),
         ...(update.aspectRatio !== undefined ? { aspectRatio: update.aspectRatio } : {}),
         ...(update.voice !== undefined ? { voice: update.voice } : {}),
+        ...(update.speechRate !== undefined ? { speechRate: update.speechRate } : {}),
+        ...(update.speechPitch !== undefined ? { speechPitch: update.speechPitch } : {}),
+        ...(update.sentencePauseMs !== undefined ? { sentencePauseMs: update.sentencePauseMs } : {}),
+        ...(update.scenePauseMs !== undefined ? { scenePauseMs: update.scenePauseMs } : {}),
       },
     });
     await tx.scene.deleteMany({ where: { projectId } });

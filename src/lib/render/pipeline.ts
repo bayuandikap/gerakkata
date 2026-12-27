@@ -12,13 +12,14 @@ import { buildSceneTimeline, buildWordTimeline, type WordTiming } from "../media
 import { renderComposition } from "../templates/render-html";
 import { renderStoryboardSceneHtml } from "../templates/scene-html";
 import { getTheme } from "../templates/themes";
+import { clampSpeechSettings } from "../media/voice-settings";
 import type { TTSProviderName } from "../tts";
-import { synthesizeWithFallback } from "../tts";
+import { synthesizeSceneSpeech } from "../tts";
+import { getPronunciations } from "../tts/pronunciation-store";
 import { storyboardFromDb } from "../storyboard/project";
 
 const ROOT = process.cwd();
 const TEMP_ROOT = "/tmp/gerakkata";
-const GAP_MS = 180;
 
 /** Resolve a local SFX file for a storyboard cue (populated in M5). */
 export function resolveSfxFile(cue: string): string | undefined {
@@ -59,6 +60,8 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
     const theme = getTheme(project.style);
     const musicVolume = clampAudioVolume(project.musicVolume, 0.18);
     const sfxVolume = clampAudioVolume(project.sfxVolume, 0.45);
+    const speech = clampSpeechSettings(project);
+    const pronunciations = await getPronunciations(db);
     workDir = path.join(TEMP_ROOT, "jobs", jobId);
     fs.rmSync(workDir, { recursive: true, force: true });
     fs.mkdirSync(workDir, { recursive: true });
@@ -80,12 +83,18 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
     for (let i = 0; i < storyboard.scenes.length; i++) {
       const scene = storyboard.scenes[i];
       const result = await Promise.race([
-        synthesizeWithFallback(
-          { text: scene.narration, voice: project.voice, language: project.language },
-          provider,
-        ),
+        synthesizeSceneSpeech({
+          text: scene.narration,
+          voice: project.voice,
+          language: project.language,
+          ratePercent: speech.speechRate,
+          pitchHz: speech.speechPitch,
+          sentencePauseMs: speech.sentencePauseMs,
+          pronunciations,
+          preferred: provider,
+        }),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error(`TTS timeout untuk scene ${i + 1}`)), 90_000),
+          setTimeout(() => reject(new Error(`TTS timeout untuk scene ${i + 1}`)), 150_000),
         ),
       ]);
       await assertJobRunning(jobId, db);
@@ -114,7 +123,7 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
 
     const timeline = buildSceneTimeline(
       synthesized.map((item) => ({ durationMs: item.durationMs })),
-      GAP_MS,
+      speech.scenePauseMs,
     );
     const absoluteWords = buildWordTimeline(
       synthesized.map((item) => item.wordTimings),
@@ -153,9 +162,9 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
         quality,
       });
       segments.push(segmentPath);
-      if (i < storyboard.scenes.length - 1) {
+      if (i < storyboard.scenes.length - 1 && speech.scenePauseMs > 0) {
         const gapPath = path.join(workDir, `gap-${i}.mp4`);
-        createGapVideo(theme.bg, width, height, GAP_MS, gapPath);
+        createGapVideo(theme.bg, width, height, speech.scenePauseMs, gapPath);
         segments.push(gapPath);
       }
       const progress = 40 + Math.round((35 * (i + 1)) / storyboard.scenes.length);

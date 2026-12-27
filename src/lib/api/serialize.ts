@@ -45,6 +45,10 @@ export function serializeProject(project: {
   voice: string;
   musicVolume: number;
   sfxVolume: number;
+  speechRate: number;
+  speechPitch: number;
+  sentencePauseMs: number;
+  scenePauseMs: number;
   status: string;
   createdAt: Date;
   updatedAt: Date;
@@ -74,6 +78,10 @@ export function serializeProject(project: {
     voice: project.voice,
     musicVolume: project.musicVolume,
     sfxVolume: project.sfxVolume,
+    speechRate: project.speechRate,
+    speechPitch: project.speechPitch,
+    sentencePauseMs: project.sentencePauseMs,
+    scenePauseMs: project.scenePauseMs,
     status: project.status,
     createdAt: project.createdAt.toISOString(),
     updatedAt: project.updatedAt.toISOString(),

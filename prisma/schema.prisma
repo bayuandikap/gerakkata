@@ -21,6 +21,10 @@ model Project {
   voice       String
   musicVolume Float       @default(0.18)
   sfxVolume   Float       @default(0.45)
+  speechRate      Int     @default(0)
+  speechPitch     Int     @default(0)
+  sentencePauseMs Int     @default(250)
+  scenePauseMs    Int     @default(180)
   status      String      @default("draft")
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
@@ -68,4 +72,11 @@ model RenderJob {
 
   @@index([status, createdAt])
   @@index([projectId])
+}
+
+/// Global app settings (e.g. the editable TTS pronunciation list).
+model AppSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
 }

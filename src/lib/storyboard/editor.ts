@@ -1,5 +1,11 @@
 import type { ProjectDto } from "../api/types";
 import { DEFAULT_MUSIC_VOLUME, DEFAULT_SFX_VOLUME } from "../media/audio-settings";
+import {
+  DEFAULT_SCENE_PAUSE_MS,
+  DEFAULT_SENTENCE_PAUSE_MS,
+  DEFAULT_SPEECH_PITCH,
+  DEFAULT_SPEECH_RATE,
+} from "../media/voice-settings";
 
 export interface EditableScene {
   key: string;
@@ -211,6 +217,10 @@ export interface DraftProjectSettings {
   style: string;
   aspectRatio: string;
   voice: string;
+  speechRate: number;
+  speechPitch: number;
+  sentencePauseMs: number;
+  scenePauseMs: number;
 }
 
 export function projectSignature(project: ProjectDto): string {
@@ -221,6 +231,10 @@ export function projectSignature(project: ProjectDto): string {
     voice: project.voice,
     musicVolume: project.musicVolume,
     sfxVolume: project.sfxVolume,
+    speechRate: project.speechRate ?? DEFAULT_SPEECH_RATE,
+    speechPitch: project.speechPitch ?? DEFAULT_SPEECH_PITCH,
+    sentencePauseMs: project.sentencePauseMs ?? DEFAULT_SENTENCE_PAUSE_MS,
+    scenePauseMs: project.scenePauseMs ?? DEFAULT_SCENE_PAUSE_MS,
     scenes: project.scenes.map((scene) => ({
       templateId: scene.templateId,
       narration: scene.narration,
@@ -243,6 +257,10 @@ export function draftSignature(
     voice: settings.voice,
     musicVolume: settings.musicVolume,
     sfxVolume: settings.sfxVolume,
+    speechRate: settings.speechRate,
+    speechPitch: settings.speechPitch,
+    sentencePauseMs: settings.sentencePauseMs,
+    scenePauseMs: settings.scenePauseMs,
     scenes: buildScenePayload(editable, settings.style).map(({ id: _id, ...scene }) => scene),
   });
 }
@@ -260,6 +278,10 @@ export function isDraftDirty(
     style: settings?.style ?? project.style,
     aspectRatio: settings?.aspectRatio ?? project.aspectRatio,
     voice: settings?.voice ?? project.voice,
+    speechRate: settings?.speechRate ?? project.speechRate ?? DEFAULT_SPEECH_RATE,
+    speechPitch: settings?.speechPitch ?? project.speechPitch ?? DEFAULT_SPEECH_PITCH,
+    sentencePauseMs: settings?.sentencePauseMs ?? project.sentencePauseMs ?? DEFAULT_SENTENCE_PAUSE_MS,
+    scenePauseMs: settings?.scenePauseMs ?? project.scenePauseMs ?? DEFAULT_SCENE_PAUSE_MS,
   };
   return draftSignature(title, editable, resolved) !== projectSignature(project);
 }

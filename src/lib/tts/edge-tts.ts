@@ -1,10 +1,13 @@
 import { EdgeTTS } from "node-edge-tts";
 import { probeDurationMs } from "../media/ffmpeg";
 import { normalizeWordTimings, type WordTiming } from "../media/timing";
+import { formatEdgePitch, formatEdgeRate } from "../media/voice-settings";
 import type { TTSProvider, TTSRequest, TTSResult } from "./provider";
+import { DEFAULT_VOICE } from "./voices";
 
-export const DEFAULT_EDGE_VOICE = "id-ID-GadisNeural";
+export const DEFAULT_EDGE_VOICE = DEFAULT_VOICE;
 export const DEFAULT_EDGE_RATE = "+0%";
+export const DEFAULT_EDGE_PITCH = "+0Hz";
 
 /**
  * Free (unofficial) Microsoft Edge online TTS. Requires internet access.
@@ -19,7 +22,8 @@ export class EdgeTTSProvider implements TTSProvider {
     const tts = new EdgeTTS({
       voice,
       lang,
-      rate: request.rate ?? DEFAULT_EDGE_RATE,
+      rate: formatEdgeRate(request.ratePercent ?? 0),
+      pitch: formatEdgePitch(request.pitchHz ?? 0),
       saveSubtitles: true,
       timeout: 20000,
     });

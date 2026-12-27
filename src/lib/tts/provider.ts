@@ -4,7 +4,10 @@ export interface TTSRequest {
   text: string;
   voice?: string;
   language?: string;
-  rate?: string;
+  /** Speech speed adjustment in percent (-25..25). */
+  ratePercent?: number;
+  /** Pitch adjustment in Hz (-20..20). */
+  pitchHz?: number;
 }
 
 export interface TTSResult {

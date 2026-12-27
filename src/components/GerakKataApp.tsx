@@ -4,6 +4,22 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { JobDto, ProjectDto } from "../lib/api/types";
 import { DEFAULT_MUSIC_VOLUME, DEFAULT_SFX_VOLUME } from "../lib/media/audio-settings";
 import {
+  DEFAULT_SCENE_PAUSE_MS,
+  DEFAULT_SENTENCE_PAUSE_MS,
+  DEFAULT_SPEECH_PITCH,
+  DEFAULT_SPEECH_RATE,
+  MAX_SCENE_PAUSE_MS,
+  MAX_SENTENCE_PAUSE_MS,
+  MAX_SPEECH_PITCH,
+  MAX_SPEECH_RATE,
+  MIN_SCENE_PAUSE_MS,
+  MIN_SENTENCE_PAUSE_MS,
+  MIN_SPEECH_PITCH,
+  MIN_SPEECH_RATE,
+} from "../lib/media/voice-settings";
+import type { PronunciationEntry } from "../lib/tts/normalize";
+import { VOICE_OPTIONS } from "../lib/tts/voices";
+import {
   TEMPLATE_FIELDS,
   buildScenePayload,
   duplicateEditableScene,
@@ -24,10 +40,6 @@ const THEMES = [
   { id: "clean", label: "Bersih" },
   { id: "bold", label: "Berani" },
   { id: "calm", label: "Tenang" },
-] as const;
-const VOICE_OPTIONS = [
-  { id: "id-ID-GadisNeural", label: "Gadis (perempuan)" },
-  { id: "id-ID-ArdiNeural", label: "Ardi (laki-laki)" },
 ] as const;
 const SFX_CUES = ["none", "pop", "whoosh", "ding", "impact", "transition"] as const;
 const TEMPLATE_LABELS: Record<string, string> = {
@@ -127,8 +139,18 @@ export default function GerakKataApp() {
   const [style, setStyle] = useState<FormState["style"]>("clean");
   const [aspectRatio, setAspectRatio] = useState<FormState["aspectRatio"]>("9:16");
   const [voice, setVoice] = useState<string>("id-ID-GadisNeural");
+  const [speechRate, setSpeechRate] = useState(DEFAULT_SPEECH_RATE);
+  const [speechPitch, setSpeechPitch] = useState(DEFAULT_SPEECH_PITCH);
+  const [sentencePauseMs, setSentencePauseMs] = useState(DEFAULT_SENTENCE_PAUSE_MS);
+  const [scenePauseMs, setScenePauseMs] = useState(DEFAULT_SCENE_PAUSE_MS);
   const [musicVolume, setMusicVolume] = useState(DEFAULT_MUSIC_VOLUME);
   const [sfxVolume, setSfxVolume] = useState(DEFAULT_SFX_VOLUME);
+  const [pronunciations, setPronunciations] = useState<PronunciationEntry[]>([]);
+  const [pronunciationBusy, setPronunciationBusy] = useState(false);
+  const [pronunciationNote, setPronunciationNote] = useState<string | null>(null);
+  const [sampleVoiceBusy, setSampleVoiceBusy] = useState<string | null>(null);
+  const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
+  const sampleUrlRef = useRef<string | null>(null);
   const [form, setForm] = useState<FormState>({
     inputText: "",
     durationSec: 60,
@@ -149,6 +171,10 @@ export default function GerakKataApp() {
     style,
     aspectRatio,
     voice,
+    speechRate,
+    speechPitch,
+    sentencePauseMs,
+    scenePauseMs,
   });
 
   const fetchProjects = useCallback(async (query = "") => {
@@ -174,6 +200,10 @@ export default function GerakKataApp() {
     setStyle(project.style as FormState["style"]);
     setAspectRatio(project.aspectRatio as FormState["aspectRatio"]);
     setVoice(project.voice);
+    setSpeechRate(project.speechRate ?? DEFAULT_SPEECH_RATE);
+    setSpeechPitch(project.speechPitch ?? DEFAULT_SPEECH_PITCH);
+    setSentencePauseMs(project.sentencePauseMs ?? DEFAULT_SENTENCE_PAUSE_MS);
+    setScenePauseMs(project.scenePauseMs ?? DEFAULT_SCENE_PAUSE_MS);
     setMusicVolume(project.musicVolume ?? DEFAULT_MUSIC_VOLUME);
     setSfxVolume(project.sfxVolume ?? DEFAULT_SFX_VOLUME);
     setError(null);
@@ -186,6 +216,16 @@ export default function GerakKataApp() {
       if (list.length > 0) selectProject(list[0]);
     }).catch((err: Error) => setError(err.message));
   }, [fetchProjects, selectProject]);
+
+  // Load the editable pronunciation dictionary (seeded with defaults server-side).
+  useEffect(() => {
+    fetch("/api/settings/pronunciations", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error("Gagal memuat kamus pengucapan."))))
+      .then((data: { entries?: PronunciationEntry[] }) => {
+        if (Array.isArray(data.entries)) setPronunciations(data.entries);
+      })
+      .catch((err: Error) => setError(err.message));
+  }, []);
 
   // Server-side project search keeps older projects reachable beyond the recent list.
   useEffect(() => {
@@ -250,6 +290,61 @@ export default function GerakKataApp() {
     }, 1500);
     return () => window.clearInterval(timer);
   }, [activeJobId, activeJobStatus, refreshProjects]);
+
+  async function playVoiceSample(voiceId: string, ratePercent: number, pitchHz: number) {
+    setSampleVoiceBusy(voiceId);
+    setError(null);
+    try {
+      const response = await fetch("/api/tts/sample", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ voice: voiceId, ratePercent, pitchHz }),
+      });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error ?? `Contoh suara gagal dibuat (${response.status}).`);
+      }
+      const blob = await response.blob();
+      if (sampleAudioRef.current) sampleAudioRef.current.pause();
+      if (sampleUrlRef.current) URL.revokeObjectURL(sampleUrlRef.current);
+      const url = URL.createObjectURL(blob);
+      sampleUrlRef.current = url;
+      const audio = new Audio(url);
+      sampleAudioRef.current = audio;
+      audio.onended = () => {
+        if (sampleUrlRef.current === url) {
+          URL.revokeObjectURL(url);
+          sampleUrlRef.current = null;
+        }
+      };
+      await audio.play();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSampleVoiceBusy(null);
+    }
+  }
+
+  async function savePronunciationList() {
+    setPronunciationBusy(true);
+    setPronunciationNote(null);
+    setError(null);
+    try {
+      const cleaned = pronunciations
+        .map((entry) => ({ term: entry.term.trim(), replacement: entry.replacement.trim() }))
+        .filter((entry) => entry.term.length > 0 && entry.replacement.length > 0);
+      const data = await apiFetch<{ entries: PronunciationEntry[] }>("/api/settings/pronunciations", {
+        method: "PUT",
+        body: JSON.stringify({ entries: cleaned }),
+      });
+      setPronunciations(data.entries);
+      setPronunciationNote(`Kamus pengucapan tersimpan (${data.entries.length} istilah).`);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setPronunciationBusy(false);
+    }
+  }
 
   function requestSelectProject(project: ProjectDto) {
     if (project.id === active?.id) return;
@@ -383,6 +478,10 @@ export default function GerakKataApp() {
         voice,
         musicVolume,
         sfxVolume,
+        speechRate,
+        speechPitch,
+        sentencePauseMs,
+        scenePauseMs,
       }),
     });
     setActive(data.project);
@@ -391,6 +490,10 @@ export default function GerakKataApp() {
     setStyle(data.project.style as FormState["style"]);
     setAspectRatio(data.project.aspectRatio as FormState["aspectRatio"]);
     setVoice(data.project.voice);
+    setSpeechRate(data.project.speechRate ?? DEFAULT_SPEECH_RATE);
+    setSpeechPitch(data.project.speechPitch ?? DEFAULT_SPEECH_PITCH);
+    setSentencePauseMs(data.project.sentencePauseMs ?? DEFAULT_SENTENCE_PAUSE_MS);
+    setScenePauseMs(data.project.scenePauseMs ?? DEFAULT_SCENE_PAUSE_MS);
     setMusicVolume(data.project.musicVolume);
     setSfxVolume(data.project.sfxVolume);
     await refreshProjects();
@@ -577,6 +680,10 @@ export default function GerakKataApp() {
         setStyle("clean");
         setAspectRatio("9:16");
         setVoice("id-ID-GadisNeural");
+        setSpeechRate(DEFAULT_SPEECH_RATE);
+        setSpeechPitch(DEFAULT_SPEECH_PITCH);
+        setSentencePauseMs(DEFAULT_SENTENCE_PAUSE_MS);
+        setScenePauseMs(DEFAULT_SCENE_PAUSE_MS);
         setMusicVolume(DEFAULT_MUSIC_VOLUME);
         setSfxVolume(DEFAULT_SFX_VOLUME);
       }
@@ -690,18 +797,29 @@ export default function GerakKataApp() {
                     ))}
                   </select>
                 </label>
-                <label className="block">
-                  <span className="font-medium text-slate-200">Suara</span>
-                  <select
-                    value={form.voice}
-                    onChange={(e) => setForm({ ...form, voice: e.target.value })}
-                    className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2"
-                  >
-                    {VOICE_OPTIONS.map((option) => (
-                      <option key={option.id} value={option.id}>{option.label}</option>
-                    ))}
-                  </select>
-                </label>
+                <div className="block">
+                  <label className="font-medium text-slate-200" htmlFor="create-voice">Suara</label>
+                  <div className="mt-1.5 flex gap-1.5">
+                    <select
+                      id="create-voice"
+                      value={form.voice}
+                      onChange={(e) => setForm({ ...form, voice: e.target.value })}
+                      className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-2"
+                    >
+                      {VOICE_OPTIONS.map((option) => (
+                        <option key={option.id} value={option.id}>{option.label}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => playVoiceSample(form.voice, DEFAULT_SPEECH_RATE, DEFAULT_SPEECH_PITCH)}
+                      disabled={sampleVoiceBusy !== null}
+                      className="flex-none rounded-lg border border-slate-700 px-2.5 py-2 text-xs font-semibold text-slate-200 hover:border-sky-400 disabled:opacity-50"
+                    >
+                      {sampleVoiceBusy === form.voice ? "Memuat..." : "Putar contoh"}
+                    </button>
+                  </div>
+                </div>
               </div>
               <button
                 type="submit"
@@ -878,23 +996,184 @@ export default function GerakKataApp() {
                       ))}
                     </select>
                   </label>
-                  <label className="block text-xs text-slate-300">
-                    <span className="font-semibold">Suara narasi</span>
-                    <select
-                      value={voice}
-                      onChange={(e) => setVoice(e.target.value)}
-                      disabled={editLocked}
-                      aria-label="Suara narasi"
-                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100 disabled:opacity-50"
-                    >
-                      {VOICE_OPTIONS.map((option) => (
-                        <option key={option.id} value={option.id}>{option.label}</option>
-                      ))}
-                    </select>
-                  </label>
+                  <div className="block text-xs text-slate-300">
+                    <label className="font-semibold" htmlFor="editor-voice">Suara narasi</label>
+                    <div className="mt-1 flex gap-1.5">
+                      <select
+                        id="editor-voice"
+                        value={voice}
+                        onChange={(e) => setVoice(e.target.value)}
+                        disabled={editLocked}
+                        aria-label="Suara narasi"
+                        className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100 disabled:opacity-50"
+                      >
+                        {VOICE_OPTIONS.map((option) => (
+                          <option key={option.id} value={option.id}>{option.label}</option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => playVoiceSample(voice, speechRate, speechPitch)}
+                        disabled={sampleVoiceBusy !== null || isBusy}
+                        className="flex-none rounded-lg border border-slate-700 px-2 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-sky-400 disabled:opacity-50"
+                      >
+                        {sampleVoiceBusy === voice ? "Memuat..." : "Putar contoh"}
+                      </button>
+                    </div>
+                  </div>
                   <p className="text-[11px] text-slate-500 sm:col-span-3">
                     Berlaku untuk render berikutnya; pratinjau, subtitle, dan orientasi menyesuaikan otomatis.
                   </p>
+                </div>
+
+                <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold tracking-wide text-slate-300 uppercase">Suara &amp; jeda</h3>
+                    <span className="text-[11px] text-slate-500">
+                      Kecepatan {speechRate >= 0 ? "+" : ""}{speechRate}% · Nada {speechPitch >= 0 ? "+" : ""}{speechPitch} Hz
+                    </span>
+                  </div>
+                  <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                    <label className="block text-xs text-slate-300">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="font-semibold">Kecepatan bicara</span>
+                        <span className="text-slate-400">{speechRate >= 0 ? "+" : ""}{speechRate}%</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={MIN_SPEECH_RATE}
+                        max={MAX_SPEECH_RATE}
+                        step={1}
+                        value={speechRate}
+                        onChange={(e) => setSpeechRate(Number(e.target.value))}
+                        disabled={editLocked}
+                        aria-label="Kecepatan bicara"
+                        className="mt-2 w-full accent-sky-400 disabled:opacity-50"
+                      />
+                    </label>
+                    <label className="block text-xs text-slate-300">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="font-semibold">Nada suara</span>
+                        <span className="text-slate-400">{speechPitch >= 0 ? "+" : ""}{speechPitch} Hz</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={MIN_SPEECH_PITCH}
+                        max={MAX_SPEECH_PITCH}
+                        step={1}
+                        value={speechPitch}
+                        onChange={(e) => setSpeechPitch(Number(e.target.value))}
+                        disabled={editLocked}
+                        aria-label="Nada suara"
+                        className="mt-2 w-full accent-sky-400 disabled:opacity-50"
+                      />
+                    </label>
+                    <label className="block text-xs text-slate-300">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="font-semibold">Jeda antar kalimat</span>
+                        <span className="text-slate-400">{sentencePauseMs} ms</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={MIN_SENTENCE_PAUSE_MS}
+                        max={MAX_SENTENCE_PAUSE_MS}
+                        step={25}
+                        value={sentencePauseMs}
+                        onChange={(e) => setSentencePauseMs(Number(e.target.value))}
+                        disabled={editLocked}
+                        aria-label="Jeda antar kalimat"
+                        className="mt-2 w-full accent-sky-400 disabled:opacity-50"
+                      />
+                    </label>
+                    <label className="block text-xs text-slate-300">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="font-semibold">Jeda antar scene</span>
+                        <span className="text-slate-400">{scenePauseMs} ms</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={MIN_SCENE_PAUSE_MS}
+                        max={MAX_SCENE_PAUSE_MS}
+                        step={30}
+                        value={scenePauseMs}
+                        onChange={(e) => setScenePauseMs(Number(e.target.value))}
+                        disabled={editLocked}
+                        aria-label="Jeda antar scene"
+                        className="mt-2 w-full accent-sky-400 disabled:opacity-50"
+                      />
+                    </label>
+                  </div>
+                  <p className="mt-2 text-[11px] text-slate-500">
+                    Kecepatan dan nada dipakai untuk suara Edge maupun Google Translate. Jeda kalimat memotong narasi
+                    per kalimat agar heningnya konsisten; subtitel tetap mengikuti audio nyata.
+                  </p>
+                  <details className="mt-3 rounded-lg border border-slate-800 bg-slate-900/40 p-3 text-xs text-slate-300">
+                    <summary className="cursor-pointer font-semibold">
+                      Kamus pengucapan TTS ({pronunciations.length} istilah)
+                    </summary>
+                    <p className="mt-2 text-[11px] text-slate-500">
+                      Ganti cara baca istilah asing atau singkatan sebelum teks dikirim ke TTS. Angka, Rp, dan persen
+                      dinormalisasi otomatis.
+                    </p>
+                    <div className="mt-3 space-y-2">
+                      {pronunciations.map((entry, index) => (
+                        <div key={index} className="flex items-center gap-2">
+                          <input
+                            value={entry.term}
+                            onChange={(e) =>
+                              setPronunciations((prev) =>
+                                prev.map((item, i) => (i === index ? { ...item, term: e.target.value } : item)),
+                              )
+                            }
+                            placeholder="Istilah"
+                            maxLength={60}
+                            aria-label={`Istilah pengucapan ${index + 1}`}
+                            className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-100"
+                          />
+                          <span className="text-slate-500">→</span>
+                          <input
+                            value={entry.replacement}
+                            onChange={(e) =>
+                              setPronunciations((prev) =>
+                                prev.map((item, i) => (i === index ? { ...item, replacement: e.target.value } : item)),
+                              )
+                            }
+                            placeholder="Dibaca"
+                            maxLength={120}
+                            aria-label={`Pengganti pengucapan ${index + 1}`}
+                            className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-100"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setPronunciations((prev) => prev.filter((_, i) => i !== index))}
+                            aria-label={`Hapus istilah ${index + 1}`}
+                            className="flex-none rounded-md border border-slate-700 px-2 py-1 text-slate-400 hover:border-rose-400 hover:text-rose-300"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPronunciations((prev) => [...prev, { term: "", replacement: "" }])}
+                        disabled={pronunciations.length >= 200}
+                        className="rounded-md border border-slate-700 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:border-sky-400 disabled:opacity-40"
+                      >
+                        + Tambah istilah
+                      </button>
+                      <button
+                        type="button"
+                        onClick={savePronunciationList}
+                        disabled={pronunciationBusy}
+                        className="rounded-md bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-950 hover:bg-white disabled:opacity-50"
+                      >
+                        {pronunciationBusy ? "Menyimpan..." : "Simpan kamus"}
+                      </button>
+                      {pronunciationNote && <span className="text-[11px] text-emerald-300">{pronunciationNote}</span>}
+                    </div>
+                  </details>
                 </div>
 
                 <div className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-2">
@@ -1287,6 +1566,10 @@ export default function GerakKataApp() {
           )}
         </div>
       </div>
+      <footer className="mt-10 border-t border-slate-800 pt-5 text-center text-[11px] text-slate-500">
+        Teknik &amp; inspirasi gaya visual: Lemo-Opuscar oleh Lemomo (LemoLab) — kode MIT; dokumen CC BY-NC tidak disalin.
+        {" "}Lihat <code>THIRD_PARTY.md</code> untuk atribusi lengkap.
+      </footer>
     </main>
   );
 }
