@@ -1,0 +1,66 @@
+{
+  "id": "sketchnote",
+  "label": "Catatan Visual",
+  "category": "Kreatif",
+  "description": "Kertas putih hangat dengan titik-titik, aksen kuning, dan gerak seperti tulisan tangan.",
+  "tags": [
+    "kertas",
+    "catatan",
+    "kuning",
+    "tangan",
+    "dot-grid",
+    "explainer"
+  ],
+  "order": 12,
+  "radius": 14,
+  "colors": {
+    "bg": "#FBFAF6",
+    "bgAlt": "#F2EFE7",
+    "accent": "#F5C518",
+    "accentText": "#1E1E22",
+    "text": "#1E1E22",
+    "muted": "#5B5852",
+    "surface": "rgba(0,0,0,0.04)",
+    "border": "rgba(0,0,0,0.12)",
+    "transition": "#F5C518"
+  },
+  "fonts": {
+    "heading": "Noto Sans",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "dots",
+    "size": 26,
+    "opacity": 0.18,
+    "color": "#5B5852",
+    "glow": false
+  },
+  "motion": {
+    "tempo": 0.9,
+    "ease": "sine.out",
+    "entrance": "slide",
+    "stagger": 1.2
+  },
+  "transition": {
+    "type": "fade",
+    "durationMs": 480
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 28,
+    "color": "#1E1E22",
+    "highlight": "#F5C518",
+    "outline": "#FBFAF6",
+    "outlineWidth": 2,
+    "bold": false,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 200,
+    "marginH": 32
+  },
+  "musicMood": "acoustic",
+  "sfxSet": "marker"
+}

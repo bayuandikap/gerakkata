@@ -1,0 +1,64 @@
+{
+  "id": "flat-space-explainer",
+  "label": "Zoom Skala",
+  "category": "Tegas",
+  "description": "Bentuk datar yang men-zoom dari kecil ke besar untuk menjelaskan skala.",
+  "tags": [
+    "flat",
+    "zoom",
+    "skala",
+    "bentuk",
+    "explainer"
+  ],
+  "order": 23,
+  "radius": 14,
+  "colors": {
+    "bg": "#FFF4E2",
+    "bgAlt": "#F0DCC0",
+    "accent": "#FF6B5E",
+    "accentText": "#FFFFFF",
+    "text": "#1D2052",
+    "muted": "#9298D4",
+    "surface": "rgba(0,0,0,0.04)",
+    "border": "rgba(29,32,82,0.12)",
+    "transition": "#FF6B5E"
+  },
+  "fonts": {
+    "heading": "Noto Sans",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "gradient",
+    "size": 40,
+    "opacity": 0.2,
+    "glow": true
+  },
+  "motion": {
+    "tempo": 1.1,
+    "ease": "power3.out",
+    "entrance": "zoom",
+    "stagger": 0.8
+  },
+  "transition": {
+    "type": "zoom",
+    "durationMs": 360
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 30,
+    "color": "#1D2052",
+    "highlight": "#FF6B5E",
+    "outline": "#FFF4E2",
+    "outlineWidth": 2,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 200,
+    "marginH": 32
+  },
+  "musicMood": "ambient",
+  "sfxSet": "default"
+}

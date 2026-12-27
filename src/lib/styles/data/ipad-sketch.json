@@ -1,0 +1,66 @@
+{
+  "id": "ipad-sketch",
+  "label": "Sketsa Tablet",
+  "category": "Kreatif",
+  "description": "Kertas krem hangat dengan pensil digital, aksen karang, dan gerak lembut.",
+  "tags": [
+    "tablet",
+    "sketsa",
+    "pensil",
+    "krem",
+    "karang",
+    "explainer"
+  ],
+  "order": 16,
+  "radius": 10,
+  "colors": {
+    "bg": "#F3EADB",
+    "bgAlt": "#E8DCC8",
+    "accent": "#DC6A4C",
+    "accentText": "#FFFFFF",
+    "text": "#43362E",
+    "muted": "#A8998A",
+    "surface": "rgba(0,0,0,0.04)",
+    "border": "rgba(67,54,46,0.15)",
+    "transition": "#F1C04F"
+  },
+  "fonts": {
+    "heading": "Noto Sans",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "dots",
+    "size": 20,
+    "opacity": 0.12,
+    "color": "#A8998A",
+    "glow": false
+  },
+  "motion": {
+    "tempo": 0.95,
+    "ease": "power2.out",
+    "entrance": "blur",
+    "stagger": 1.0
+  },
+  "transition": {
+    "type": "fade",
+    "durationMs": 360
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 28,
+    "color": "#43362E",
+    "highlight": "#DC6A4C",
+    "outline": "#F3EADB",
+    "outlineWidth": 2,
+    "bold": false,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 200,
+    "marginH": 32
+  },
+  "musicMood": "acoustic",
+  "sfxSet": "marker"
+}

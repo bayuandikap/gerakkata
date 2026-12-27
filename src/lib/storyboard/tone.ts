@@ -17,9 +17,9 @@ export const TONE_META: Record<Tone, ToneMeta> = {
   santai: {
     id: "santai",
     label: "Santai",
-    description: "Ngobrol akrab seperti ke teman, pakai kamu, kalimat pendek.",
+    description: "Ngobrol akrab seperti ke teman, pakai kamu, kata santai (gak, udah, banget), kalimat pendek.",
     instruction:
-      "Gaya santai: seperti ngobrol akrab dengan teman. Pakai kata ganti \"kamu\", bahasa sehari-hari, kalimat pendek, dan tetap jelas. Hindari bahasa birokrasi atau istilah teknis yang tidak perlu.",
+      "Gaya santai: seperti ngobrol akrab dengan teman. Pakai kata ganti \"kamu\", bahasa sehari-hari seperti \"gak\", \"udah\", \"banget\", \"kayak\", \"gimana\", \"bikin\", dan partikel \"ya\", \"kan\", \"sih\", \"deh\" secukupnya agar terdengar lisan, kalimat pendek, dan tetap jelas. Jangan berlebihan. Hindari bahasa birokrasi atau istilah teknis yang tidak perlu.",
   },
   edukatif: {
     id: "edukatif",

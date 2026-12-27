@@ -1,0 +1,64 @@
+{
+  "id": "one-line",
+  "label": "Garis Tunggal",
+  "category": "Kreatif",
+  "description": "Satu garis tinta di kertas hangat; semua adegan lahir dari garis yang sama.",
+  "tags": [
+    "garis",
+    "tinta",
+    "kertas",
+    "minimal",
+    "explainer"
+  ],
+  "order": 17,
+  "radius": 8,
+  "colors": {
+    "bg": "#F4EFE4",
+    "bgAlt": "#EAE4D8",
+    "accent": "#B8483E",
+    "accentText": "#FFFFFF",
+    "text": "#1D1A17",
+    "muted": "#7A736A",
+    "surface": "rgba(0,0,0,0.04)",
+    "border": "rgba(0,0,0,0.12)",
+    "transition": "#B8483E"
+  },
+  "fonts": {
+    "heading": "Noto Serif",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "solid",
+    "size": 40,
+    "opacity": 0.1,
+    "glow": false
+  },
+  "motion": {
+    "tempo": 0.85,
+    "ease": "sine.out",
+    "entrance": "slide",
+    "stagger": 1.1
+  },
+  "transition": {
+    "type": "fade",
+    "durationMs": 450
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 28,
+    "color": "#1D1A17",
+    "highlight": "#B8483E",
+    "outline": "#F4EFE4",
+    "outlineWidth": 2,
+    "bold": false,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 200,
+    "marginH": 32
+  },
+  "musicMood": "acoustic",
+  "sfxSet": "marker"
+}

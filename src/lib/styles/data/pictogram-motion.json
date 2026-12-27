@@ -1,0 +1,65 @@
+{
+  "id": "pictogram-motion",
+  "label": "Piktogram Bergerak",
+  "category": "Modern",
+  "description": "Piktogram geometris dan grid pola dengan tipografi tegas ala broadcast.",
+  "tags": [
+    "piktogram",
+    "grid",
+    "broadcast",
+    "geometris",
+    "identitas"
+  ],
+  "order": 32,
+  "radius": 10,
+  "colors": {
+    "bg": "#F5F1E8",
+    "bgAlt": "#EAE4D8",
+    "accent": "#22B38C",
+    "accentText": "#FFFFFF",
+    "text": "#1D2052",
+    "muted": "#9298D4",
+    "surface": "rgba(0,0,0,0.04)",
+    "border": "rgba(29,32,82,0.12)",
+    "transition": "#22B38C"
+  },
+  "fonts": {
+    "heading": "DejaVu Sans",
+    "body": "DejaVu Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "grid",
+    "size": 48,
+    "opacity": 0.08,
+    "color": "#1D2052",
+    "glow": false
+  },
+  "motion": {
+    "tempo": 1.15,
+    "ease": "power2.out",
+    "entrance": "snap",
+    "stagger": 0.7
+  },
+  "transition": {
+    "type": "slide",
+    "durationMs": 280
+  },
+  "subtitle": {
+    "font": "DejaVu Sans",
+    "fontSize": 27,
+    "color": "#1D2052",
+    "highlight": "#22B38C",
+    "outline": "#F5F1E8",
+    "outlineWidth": 2,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 200,
+    "marginH": 32
+  },
+  "musicMood": "neon",
+  "sfxSet": "neon"
+}

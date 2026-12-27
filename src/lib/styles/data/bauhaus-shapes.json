@@ -1,0 +1,66 @@
+{
+  "id": "bauhaus-shapes",
+  "label": "Bauhaus Geometri",
+  "category": "Grafis",
+  "description": "Latar hangat dengan bentuk geometris primer, aksen merah, dan gerak memantul yang ceria.",
+  "tags": [
+    "bauhaus",
+    "geometris",
+    "primer",
+    "merah",
+    "grid",
+    "ceria"
+  ],
+  "order": 43,
+  "radius": 6,
+  "colors": {
+    "bg": "#F5F1E8",
+    "bgAlt": "#FFFFFF",
+    "accent": "#DC2626",
+    "accentText": "#FFFFFF",
+    "text": "#0F172A",
+    "muted": "#475569",
+    "surface": "rgba(220,38,38,0.08)",
+    "border": "rgba(15,23,42,0.20)",
+    "transition": "#2563EB"
+  },
+  "fonts": {
+    "heading": "Noto Sans",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "grid",
+    "size": 32,
+    "opacity": 0.08,
+    "color": "#0F172A",
+    "glow": false
+  },
+  "motion": {
+    "tempo": 1.1,
+    "ease": "back.out(1.4)",
+    "entrance": "zoom",
+    "stagger": 0.9
+  },
+  "transition": {
+    "type": "wipe",
+    "durationMs": 300
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 28,
+    "color": "#0F172A",
+    "highlight": "#EAB308",
+    "outline": "#FFFFFF",
+    "outlineWidth": 6,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0.5,
+    "box": true,
+    "marginV": 200,
+    "marginH": 28
+  },
+  "musicMood": "data",
+  "sfxSet": "data"
+}

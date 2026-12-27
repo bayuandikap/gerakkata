@@ -1,0 +1,65 @@
+{
+  "id": "blueprint",
+  "label": "Cetak Biru",
+  "category": "Tegas",
+  "description": "Garis teknis biru gelap dengan grid dan anotasi presisi.",
+  "tags": [
+    "blueprint",
+    "teknis",
+    "grid",
+    "biru",
+    "diagram"
+  ],
+  "order": 22,
+  "radius": 6,
+  "colors": {
+    "bg": "#0F2350",
+    "bgAlt": "#18336B",
+    "accent": "#5B8CC4",
+    "accentText": "#0F2350",
+    "text": "#E7F0F9",
+    "muted": "#3A6DA8",
+    "surface": "rgba(255,255,255,0.06)",
+    "border": "rgba(231,240,249,0.18)",
+    "transition": "#5B8CC4"
+  },
+  "fonts": {
+    "heading": "DejaVu Sans Mono",
+    "body": "DejaVu Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "grid",
+    "size": 24,
+    "opacity": 0.25,
+    "color": "#E7F0F9",
+    "glow": false
+  },
+  "motion": {
+    "tempo": 1.05,
+    "ease": "power2.out",
+    "entrance": "snap",
+    "stagger": 0.9
+  },
+  "transition": {
+    "type": "wipe",
+    "durationMs": 320
+  },
+  "subtitle": {
+    "font": "DejaVu Sans",
+    "fontSize": 26,
+    "color": "#E7F0F9",
+    "highlight": "#5B8CC4",
+    "outline": "#0F2350",
+    "outlineWidth": 2,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 200,
+    "marginH": 32
+  },
+  "musicMood": "data",
+  "sfxSet": "data"
+}

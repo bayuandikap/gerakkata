@@ -18,7 +18,7 @@ import {
   MIN_SPEECH_RATE,
 } from "../lib/media/voice-settings";
 import type { PronunciationEntry } from "../lib/tts/normalize";
-import { VOICE_OPTIONS } from "../lib/tts/voices";
+import { VOICE_OPTIONS, voiceDescription } from "../lib/tts/voices";
 import { DEFAULT_TONE, TONE_META, TONE_OPTIONS, type Tone } from "../lib/storyboard/tone";
 import {
   TEMPLATE_FIELDS,
@@ -932,6 +932,7 @@ export default function GerakKataApp() {
                       {sampleVoiceBusy === form.voice ? "Memuat..." : "Putar contoh"}
                     </button>
                   </div>
+                  <span className="mt-1 block text-[11px] text-slate-500">{voiceDescription(form.voice)}</span>
                 </div>
               </div>
               <div className="block text-sm">
@@ -1145,6 +1146,7 @@ export default function GerakKataApp() {
                         {sampleVoiceBusy === voice ? "Memuat..." : "Putar contoh"}
                       </button>
                     </div>
+                    <p className="mt-1 text-[11px] text-slate-500">{voiceDescription(voice)}</p>
                   </div>
                   <p className="text-[11px] text-slate-500 sm:col-span-3">
                     Berlaku untuk render berikutnya; pratinjau, subtitle, dan orientasi menyesuaikan otomatis.
@@ -1720,7 +1722,7 @@ export default function GerakKataApp() {
         </div>
       </div>
       <footer className="mt-10 border-t border-slate-800 pt-5 text-center text-[11px] text-slate-500">
-        Teknik &amp; inspirasi gaya visual: Lemo-Opuscar oleh Lemomo (LemoLab) — kode MIT; dokumen CC BY-NC tidak disalin.
+        Teknik &amp; inspirasi gaya visual: <a href="https://github.com/lemomo-ai/lemo-opuscar" target="_blank" rel="noopener noreferrer" className="underline hover:text-slate-300">Lemo-Opuscar oleh Lemomo (LemoLab)</a> — kode MIT; dokumen CC BY-NC tidak disalin.
         {" "}Lihat <code>THIRD_PARTY.md</code> untuk atribusi lengkap.
       </footer>
     </main>

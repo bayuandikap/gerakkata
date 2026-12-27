@@ -98,6 +98,8 @@ describe("natural Indonesian prompt rules and tone", () => {
     }
     expect(buildUserPrompt({ ...REQUEST, tone: "formal" })).toContain("Anda");
     expect(buildUserPrompt({ ...REQUEST, tone: "santai" })).toContain("kamu");
+    expect(buildUserPrompt({ ...REQUEST, tone: "santai" })).toContain("gak");
+    expect(buildUserPrompt({ ...REQUEST, tone: "santai" })).toContain("udah");
   });
 
   it("builds a single-scene regeneration prompt with same template and tone", () => {

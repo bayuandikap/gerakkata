@@ -1,0 +1,66 @@
+{
+  "id": "watercolor",
+  "label": "Cat Air",
+  "category": "Ilustrasi",
+  "description": "Kertas hangat dengan aksen biru ultramarin, latar gradient lembut, dan gerak tenang seperti lukisan cat air.",
+  "tags": [
+    "cat-air",
+    "lukisan",
+    "biru",
+    "gradient",
+    "tenang",
+    "alam"
+  ],
+  "order": 41,
+  "radius": 14,
+  "colors": {
+    "bg": "#F7F3EA",
+    "bgAlt": "#EFE7D8",
+    "accent": "#3B82F6",
+    "accentText": "#FFFFFF",
+    "text": "#1F2937",
+    "muted": "#4B5563",
+    "surface": "rgba(59,130,246,0.08)",
+    "border": "rgba(31,41,55,0.20)",
+    "transition": "#3B82F6"
+  },
+  "fonts": {
+    "heading": "Noto Serif",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "gradient",
+    "size": 40,
+    "opacity": 0.18,
+    "color": "#3B82F6",
+    "glow": true
+  },
+  "motion": {
+    "tempo": 0.85,
+    "ease": "sine.out",
+    "entrance": "fade",
+    "stagger": 1.1
+  },
+  "transition": {
+    "type": "fade",
+    "durationMs": 500
+  },
+  "subtitle": {
+    "font": "Noto Serif",
+    "fontSize": 29,
+    "color": "#1F2937",
+    "highlight": "#3B82F6",
+    "outline": "#FFFFFF",
+    "outlineWidth": 5,
+    "bold": false,
+    "italic": true,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 205,
+    "marginH": 32
+  },
+  "musicMood": "ambient",
+  "sfxSet": "default"
+}

@@ -1,0 +1,64 @@
+{
+  "id": "urban-sketch",
+  "label": "Sketsa Kota",
+  "category": "Kreatif",
+  "description": "Pulpen dan sapuan air di kertas hangat; catatan perjalanan dan tempat.",
+  "tags": [
+    "pulpen",
+    "air",
+    "sketsa",
+    "kota",
+    "travel"
+  ],
+  "order": 18,
+  "radius": 10,
+  "colors": {
+    "bg": "#F2EBDD",
+    "bgAlt": "#E8DFCC",
+    "accent": "#C9573F",
+    "accentText": "#FFFFFF",
+    "text": "#2A2420",
+    "muted": "#8B93A6",
+    "surface": "rgba(0,0,0,0.04)",
+    "border": "rgba(0,0,0,0.12)",
+    "transition": "#C9573F"
+  },
+  "fonts": {
+    "heading": "Noto Serif",
+    "body": "Noto Sans",
+    "mono": "DejaVu Sans Mono"
+  },
+  "background": {
+    "kind": "solid",
+    "size": 40,
+    "opacity": 0.1,
+    "glow": false
+  },
+  "motion": {
+    "tempo": 0.95,
+    "ease": "power2.out",
+    "entrance": "rise",
+    "stagger": 1.0
+  },
+  "transition": {
+    "type": "slide",
+    "durationMs": 360
+  },
+  "subtitle": {
+    "font": "Noto Sans",
+    "fontSize": 28,
+    "color": "#2A2420",
+    "highlight": "#C9573F",
+    "outline": "#F2EBDD",
+    "outlineWidth": 2,
+    "bold": true,
+    "italic": false,
+    "uppercase": false,
+    "letterSpacing": 0,
+    "box": false,
+    "marginV": 205,
+    "marginH": 34
+  },
+  "musicMood": "acoustic",
+  "sfxSet": "marker"
+}
