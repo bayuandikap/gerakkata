@@ -10,6 +10,12 @@ import type { LLMGenerateOptions, LLMProvider } from "./provider";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
+/** Delays before retrying a busy (429) or overloaded (5xx) Gemini response. */
+const GEMINI_RETRY_DELAYS_MS = [700, 1500, 2500];
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 /** Gemini free-tier provider using the official REST generateContent endpoint. */
 export class GeminiLLMProvider implements LLMProvider {
@@ -43,20 +49,36 @@ export class GeminiLLMProvider implements LLMProvider {
       },
     };
 
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": this.apiKey,
-      },
-      body: JSON.stringify(body),
-      signal: options.signal,
-    });
-
-    if (!response.ok) {
+    // Free tier is rate-limited and the model can be briefly overloaded, so
+    // retry 429/5xx and network errors with backoff before giving up.
+    let response: Response | null = null;
+    let lastFailure = "";
+    for (let attempt = 0; attempt <= GEMINI_RETRY_DELAYS_MS.length; attempt += 1) {
+      try {
+        response = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": this.apiKey,
+          },
+          body: JSON.stringify(body),
+          signal: options.signal,
+        });
+      } catch (error) {
+        response = null;
+        if (options.signal?.aborted || attempt === GEMINI_RETRY_DELAYS_MS.length) throw error;
+        await sleep(GEMINI_RETRY_DELAYS_MS[attempt]);
+        continue;
+      }
+      if (response.ok) break;
       const detail = (await response.text()).slice(0, 400);
-      throw new Error(`Gemini API error ${response.status}: ${detail}`);
+      lastFailure = `Gemini API error ${response.status}: ${detail}`;
+      const retryable = response.status === 429 || response.status >= 500;
+      if (!retryable || attempt === GEMINI_RETRY_DELAYS_MS.length) throw new Error(lastFailure);
+      response = null;
+      await sleep(GEMINI_RETRY_DELAYS_MS[attempt]);
     }
+    if (!response?.ok) throw new Error(lastFailure || "Gemini API error: no response");
 
     const payload = (await response.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
