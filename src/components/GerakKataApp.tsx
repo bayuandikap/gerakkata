@@ -449,7 +449,11 @@ export default function GerakKataApp() {
     setError(null);
     setNotice(null);
     try {
-      const data = await apiFetch<{ project: ProjectDto; attempts: number }>("/api/projects", {
+      const data = await apiFetch<{
+        project: ProjectDto;
+        attempts: number;
+        durationWarning?: { estimatedSec: number; targetSec: number };
+      }>("/api/projects", {
         method: "POST",
         body: JSON.stringify({ ...form, language: "id" }),
       });
@@ -457,7 +461,12 @@ export default function GerakKataApp() {
       searchRef.current = "";
       await refreshProjects();
       selectProject(data.project);
-      setNotice(`Storyboard dibuat dalam ${data.attempts} percobaan. Periksa atau sunting sebelum render.`);
+      const warning = data.durationWarning
+        ? ` Perkiraan durasi narasi ${data.durationWarning.estimatedSec.toLocaleString("id-ID", { maximumFractionDigits: 1 })} detik dari target ${data.durationWarning.targetSec} detik; sesuaikan narasi bila perlu.`
+        : "";
+      setNotice(
+        `Storyboard dibuat dalam ${data.attempts} percobaan. Periksa atau sunting sebelum render.${warning}`,
+      );
     } catch (err) {
       setError((err as Error).message);
     } finally {

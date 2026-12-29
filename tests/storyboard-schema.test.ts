@@ -224,6 +224,24 @@ describe("generateStoryboard retry", () => {
     expect(calls[1]).toContain("15-19 words");
   });
 
+  it("returns the closest valid storyboard with a duration warning after retries", async () => {
+    const short = validStoryboard();
+    for (const scene of short.scenes) {
+      scene.narration = scene.narration.split(" ").slice(0, 6).join(" ");
+    }
+    const { provider, calls } = stubProvider([
+      JSON.stringify(short),
+      JSON.stringify(short),
+      JSON.stringify(short),
+    ]);
+    const result = await generateStoryboard(REQUEST, { provider, maxAttempts: 3 });
+    expect(calls).toHaveLength(3);
+    expect(result.attempts).toBe(3);
+    expect(result.storyboard.scenes).toHaveLength(7);
+    expect(result.durationWarning?.targetSec).toBe(60);
+    expect(result.durationWarning?.estimatedSec).toBeGreaterThan(0);
+  });
+
   it("aligns top-level metadata with request settings", async () => {
     const board = validStoryboard();
     board.style = "bold";

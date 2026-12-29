@@ -34,7 +34,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = CreateProjectSchema.parse(await request.json());
-    const { storyboard, attempts } = await generateStoryboard(
+    const { storyboard, attempts, durationWarning } = await generateStoryboard(
       {
         inputText: body.inputText,
         durationSec: body.durationSec,
@@ -50,7 +50,10 @@ export async function POST(request: Request) {
       where: { id: created.id },
       include: PROJECT_INCLUDE,
     });
-    return NextResponse.json({ project: serializeProject(full), attempts }, { status: 201 });
+    return NextResponse.json(
+      { project: serializeProject(full), attempts, durationWarning },
+      { status: 201 },
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (message.includes("GEMINI_API_KEY")) {

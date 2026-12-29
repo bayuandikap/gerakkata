@@ -14,9 +14,18 @@ export interface GenerateStoryboardOptions {
   maxAttempts?: number;
 }
 
+export interface DurationWarning {
+  /** Estimated spoken runtime of the returned storyboard. */
+  estimatedSec: number;
+  /** User-requested duration target. */
+  targetSec: number;
+}
+
 export interface GenerateStoryboardResult {
   storyboard: Storyboard;
   attempts: number;
+  /** Present when retries could not bring the narration estimate within ±10% of the target. */
+  durationWarning?: DurationWarning;
 }
 
 /** Remove optional markdown code fences around a JSON payload. */
@@ -87,6 +96,7 @@ export async function generateStoryboard(
   const maxAttempts = Math.max(1, options.maxAttempts ?? 3);
   let feedback: string | undefined;
   let lastError = "No attempts made";
+  let closestDuration: { storyboard: Storyboard; estimatedSec: number; deviationSec: number } | null = null;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const raw = await options.provider.generateStoryboard(request, { feedback });
@@ -131,7 +141,11 @@ export async function generateStoryboard(
 
     const estimatedSec = estimateStoryboardDurationSec(storyboard);
     const toleranceSec = request.durationSec * 0.1;
-    if (Math.abs(estimatedSec - request.durationSec) > toleranceSec) {
+    const deviationSec = Math.abs(estimatedSec - request.durationSec);
+    if (deviationSec > toleranceSec) {
+      if (!closestDuration || deviationSec < closestDuration.deviationSec) {
+        closestDuration = { storyboard, estimatedSec, deviationSec };
+      }
       const guidance = narrationGuidance(request.durationSec);
       lastError = `Estimated narration duration is ${estimatedSec.toFixed(1)}s, target is ${request.durationSec}s (±10%)`;
       feedback =
@@ -141,6 +155,20 @@ export async function generateStoryboard(
       continue;
     }
     return { storyboard, attempts: attempt };
+  }
+
+  // A schema-valid storyboard that is merely outside the soft duration target is
+  // still usable; returning the closest candidate avoids blocking project creation
+  // when the model repeatedly under- or over-shoots the requested runtime.
+  if (closestDuration) {
+    return {
+      storyboard: closestDuration.storyboard,
+      attempts: maxAttempts,
+      durationWarning: {
+        estimatedSec: Math.round(closestDuration.estimatedSec * 10) / 10,
+        targetSec: request.durationSec,
+      },
+    };
   }
 
   throw new Error(`Storyboard generation failed after ${maxAttempts} attempts: ${lastError}`);
