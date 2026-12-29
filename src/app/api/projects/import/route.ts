@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { apiError } from "../../../../lib/api/errors";
 import { PROJECT_INCLUDE, serializeProject } from "../../../../lib/api/serialize";
 import { prisma } from "../../../../lib/db";
+import { enrichScenesWithImages } from "../../../../lib/images/resolve";
 import { importStoryboardTransfer, parseStoryboardTransfer } from "../../../../lib/storyboard/transfer";
 
 export const runtime = "nodejs";
@@ -16,7 +17,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Berkas bukan JSON yang valid." }, { status: 400 });
     }
     const transfer = parseStoryboardTransfer(body);
-    const created = await importStoryboardTransfer(transfer);
+    const scenesWithImages = await enrichScenesWithImages(transfer.scenes, transfer.title, {
+      concurrency: 2,
+      searchTimeoutMs: 4_000,
+      downloadTimeoutMs: 6_000,
+    });
+    const created = await importStoryboardTransfer({ ...transfer, scenes: scenesWithImages });
     const full = await prisma.project.findUniqueOrThrow({
       where: { id: created.id },
       include: PROJECT_INCLUDE,

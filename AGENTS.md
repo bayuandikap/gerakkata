@@ -32,6 +32,7 @@
 - M14: validated storyboard JSON export/import (download saved project snapshot, import as fresh draft after Zod validation and theme normalization)
 - M15: per-scene duplication in the editor (deep-copied editable scene inserted below the original, capped at 12 scenes)
 - M16: topic-related images per scene (LLM image query, free Openverse/Wikimedia fetch + local storage, editor search/remove controls, preview/render support across all 7 templates, persistence, transfer, duplication, and cleanup)
+- M17: previewable topic-image candidates before render (multi-candidate search, thumbnail/lightbox preview, explicit pick, unused-candidate cleanup, and image enrichment on import)
 
 ## License notes
 - HyperFrames: Apache 2.0 (`hyperframes` npm package).

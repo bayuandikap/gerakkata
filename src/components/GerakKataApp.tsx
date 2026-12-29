@@ -120,6 +120,30 @@ function resolutionFor(aspectRatio: string, quality: string): string {
   return landscape ? "960×540" : "540×960";
 }
 
+interface ImageSearchState {
+  sceneKey: string;
+  query: string;
+  candidates: SceneImageDto[];
+}
+
+interface ImageLightboxState {
+  image: SceneImageDto;
+  sceneIndex: number | null;
+}
+
+function discardCandidateFiles(images: SceneImageDto[]) {
+  const fileNames = images
+    .map((image) => image.fileName)
+    .filter((name): name is string => typeof name === "string" && name.length > 0);
+  if (fileNames.length === 0) return;
+  void fetch("/api/images/discard", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fileNames }),
+    keepalive: true,
+  }).catch(() => undefined);
+}
+
 interface FormState {
   inputText: string;
   durationSec: number;
@@ -205,6 +229,9 @@ export default function GerakKataApp() {
   const [sampleVoiceBusy, setSampleVoiceBusy] = useState<string | null>(null);
   const [regeneratingKey, setRegeneratingKey] = useState<string | null>(null);
   const [imageBusyKey, setImageBusyKey] = useState<string | null>(null);
+  const [imageSearch, setImageSearch] = useState<ImageSearchState | null>(null);
+  const [imageLightbox, setImageLightbox] = useState<ImageLightboxState | null>(null);
+  const imageSearchRef = useRef<ImageSearchState | null>(null);
   const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
   const sampleUrlRef = useRef<string | null>(null);
   const [form, setForm] = useState<FormState>({
@@ -252,6 +279,11 @@ export default function GerakKataApp() {
   }, [fetchProjects]);
 
   const selectProject = useCallback((project: ProjectDto) => {
+    const pendingImages = imageSearchRef.current;
+    if (pendingImages) discardCandidateFiles(pendingImages.candidates);
+    imageSearchRef.current = null;
+    setImageSearch(null);
+    setImageLightbox(null);
     setActive(project);
     setEditable(toEditableScenes(project));
     setTitle(project.title);
@@ -307,6 +339,36 @@ export default function GerakKataApp() {
     }, 250);
     return () => window.clearTimeout(timer);
   }, [searchQuery, fetchProjects]);
+
+  useEffect(() => {
+    imageSearchRef.current = imageSearch;
+  }, [imageSearch]);
+
+  useEffect(
+    () => () => {
+      const pendingImages = imageSearchRef.current;
+      if (pendingImages) discardCandidateFiles(pendingImages.candidates);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (imageSearch && !editable.some((scene) => scene.key === imageSearch.sceneKey)) {
+      discardCandidateFiles(imageSearch.candidates);
+      imageSearchRef.current = null;
+      setImageSearch(null);
+      setImageLightbox(null);
+    }
+  }, [editable, imageSearch]);
+
+  useEffect(() => {
+    if (!imageLightbox) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setImageLightbox(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [imageLightbox]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -494,12 +556,22 @@ export default function GerakKataApp() {
     );
   }
 
+  function closeImageSearch() {
+    const current = imageSearchRef.current;
+    if (current) discardCandidateFiles(current.candidates);
+    imageSearchRef.current = null;
+    setImageSearch(null);
+    setImageLightbox(null);
+  }
+
   function updateSceneImageQuery(index: number, query: string) {
+    const scene = editable[index];
+    if (scene && imageSearchRef.current?.sceneKey === scene.key) closeImageSearch();
     setEditable((prev) =>
-      prev.map((scene, i) =>
+      prev.map((item, i) =>
         i === index
-          ? { ...scene, image: query.length > 0 ? { query } : undefined }
-          : scene,
+          ? { ...item, image: query.length > 0 ? { query } : undefined }
+          : item,
       ),
     );
   }
@@ -508,24 +580,60 @@ export default function GerakKataApp() {
     const scene = editable[index];
     const query = scene?.image?.query.trim() ?? "";
     if (!scene || !query) return;
+    closeImageSearch();
     setImageBusyKey(scene.key);
     setError(null);
     setNotice(null);
     try {
-      const data = await apiFetch<{ image: SceneImageDto }>("/api/images/search", {
-        method: "POST",
-        timeoutMs: 45_000,
-        body: JSON.stringify({ query }),
-      });
-      setEditable((prev) =>
-        prev.map((item, i) => (i === index ? { ...item, image: data.image } : item)),
+      const data = await apiFetch<{ image: SceneImageDto; candidates?: SceneImageDto[] }>(
+        "/api/images/search",
+        {
+          method: "POST",
+          timeoutMs: 45_000,
+          body: JSON.stringify({ query }),
+        },
       );
-      setNotice(`Gambar topik untuk scene ${index + 1} berhasil dicari dan disimpan.`);
+      const candidates = (data.candidates?.length ? data.candidates : [data.image]).filter(
+        (image) => typeof image.fileName === "string",
+      );
+      if (candidates.length === 0) {
+        throw new Error("Gambar yang cocok tidak ditemukan. Coba kata kunci lain.");
+      }
+      const nextSearch: ImageSearchState = { sceneKey: scene.key, query, candidates };
+      imageSearchRef.current = nextSearch;
+      setImageSearch(nextSearch);
+      setNotice(
+        `Ditemukan ${candidates.length} gambar untuk scene ${index + 1}. Klik pratinjau untuk memperbesar, lalu pilih "Pakai gambar".`,
+      );
     } catch (err) {
       setError((err as Error).message);
     } finally {
       setImageBusyKey(null);
     }
+  }
+
+  function chooseSceneImage(index: number, candidate: SceneImageDto) {
+    const scene = editable[index];
+    setEditable((prev) =>
+      prev.map((item, i) => (i === index ? { ...item, image: { ...candidate } } : item)),
+    );
+    const current = imageSearchRef.current;
+    if (current && scene && current.sceneKey === scene.key) {
+      discardCandidateFiles(current.candidates.filter((image) => image.fileName !== candidate.fileName));
+      imageSearchRef.current = null;
+      setImageSearch(null);
+    }
+    setImageLightbox(null);
+    setError(null);
+    setNotice(
+      `Gambar topik untuk scene ${index + 1} dipakai. Pratinjau langsung sudah diperbarui sebelum render.`,
+    );
+  }
+
+  function removeSceneImage(index: number) {
+    const scene = editable[index];
+    if (scene && imageSearchRef.current?.sceneKey === scene.key) closeImageSearch();
+    updateScene(index, { image: undefined });
   }
 
   function updateSceneListItem(index: number, key: string, itemIndex: number, value: string) {
@@ -1584,13 +1692,79 @@ export default function GerakKataApp() {
                                 {imageBusyKey === scene.key ? "Mencari..." : "Cari gambar"}
                               </button>
                             </div>
+                            {imageSearch?.sceneKey === scene.key && (
+                              <div className="mt-3 rounded-lg border border-sky-500/30 bg-slate-950/60 p-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-semibold text-sky-200">
+                                    Pilihan gambar untuk &ldquo;{imageSearch.query}&rdquo;
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={closeImageSearch}
+                                    className="text-[11px] text-slate-400 hover:text-slate-200"
+                                  >
+                                    Batal
+                                  </button>
+                                </div>
+                                <p className="mt-1 text-[10px] text-slate-500">
+                                  Klik gambar untuk pratinjau besar sebelum memakainya di scene.
+                                </p>
+                                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                  {imageSearch.candidates.map((candidate) => (
+                                    <div
+                                      key={candidate.fileName}
+                                      className="overflow-hidden rounded-lg border border-slate-700 bg-slate-900"
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() => setImageLightbox({ image: candidate, sceneIndex: index })}
+                                        className="block w-full cursor-zoom-in"
+                                        title="Perbesar pratinjau gambar"
+                                        aria-label={`Perbesar pratinjau gambar: ${candidate.alt ?? candidate.query}`}
+                                      >
+                                        <img
+                                          src={`/api/images/${candidate.fileName}`}
+                                          alt={candidate.alt ?? candidate.query}
+                                          className="h-20 w-full object-cover"
+                                        />
+                                      </button>
+                                      <div className="space-y-1 p-1.5 text-[10px]">
+                                        <p className="truncate text-slate-300">
+                                          {candidate.alt ?? candidate.query}
+                                        </p>
+                                        <p className="truncate text-slate-500">
+                                          {candidate.source === "wikimedia" ? "Wikimedia" : "Openverse"}
+                                          {candidate.license ? ` · ${candidate.license}` : ""}
+                                        </p>
+                                        <button
+                                          type="button"
+                                          onClick={() => chooseSceneImage(index, candidate)}
+                                          disabled={editLocked}
+                                          className="w-full rounded-md border border-sky-500/40 px-2 py-1 text-[10px] font-semibold text-sky-300 hover:border-sky-400 disabled:opacity-40"
+                                        >
+                                          Pakai gambar
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
                             {scene.image?.fileName && (
                               <div className="mt-3 flex items-start gap-3">
-                                <img
-                                  src={`/api/images/${scene.image.fileName}`}
-                                  alt={scene.image.alt ?? scene.image.query}
-                                  className="h-16 w-24 flex-none rounded-md border border-slate-700 object-cover"
-                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setImageLightbox({ image: scene.image!, sceneIndex: null })}
+                                  className="flex-none cursor-zoom-in rounded-md focus:outline-none focus:ring-2 focus:ring-sky-400"
+                                  title="Perbesar pratinjau gambar"
+                                  aria-label="Perbesar pratinjau gambar scene"
+                                >
+                                  <img
+                                    src={`/api/images/${scene.image.fileName}`}
+                                    alt={scene.image.alt ?? scene.image.query}
+                                    className="h-16 w-24 rounded-md border border-slate-700 object-cover"
+                                  />
+                                </button>
                                 <div className="min-w-0 flex-1 text-[11px] text-slate-400">
                                   <p className="truncate text-slate-300">
                                     {scene.image.alt ?? scene.image.query}
@@ -1615,7 +1789,7 @@ export default function GerakKataApp() {
                                     )}
                                     <button
                                       type="button"
-                                      onClick={() => updateScene(index, { image: undefined })}
+                                      onClick={() => removeSceneImage(index)}
                                       disabled={editLocked || imageBusyKey === scene.key}
                                       className="text-rose-300 hover:underline disabled:opacity-40"
                                     >
@@ -1626,9 +1800,9 @@ export default function GerakKataApp() {
                               </div>
                             )}
                             <p className="mt-2 text-[10px] text-slate-500">
-                              Dicari otomatis dari Openverse/Wikimedia Commons (gratis, tanpa API key) dan
-                              disimpan lokal untuk pratinjau serta render. Kata kunci bahasa Inggris memberi
-                              hasil terbaik.
+                              Dicari dari Openverse/Wikimedia Commons (gratis, tanpa API key), disimpan lokal,
+                              dan bisa dipratinjau di kartu ini maupun Pratinjau langsung sebelum render. Kata
+                              kunci bahasa Inggris memberi hasil terbaik.
                             </p>
                           </div>
 
@@ -1916,6 +2090,73 @@ export default function GerakKataApp() {
           )}
         </div>
       </div>
+      {imageLightbox && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pratinjau gambar topik"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setImageLightbox(null)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-slate-100">
+                  {imageLightbox.image.alt ?? imageLightbox.image.query}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  {imageLightbox.image.source === "wikimedia" ? "Wikimedia Commons" : "Openverse"}
+                  {imageLightbox.image.author ? ` · ${imageLightbox.image.author}` : ""}
+                  {imageLightbox.image.license ? ` · ${imageLightbox.image.license}` : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setImageLightbox(null)}
+                className="flex-none rounded-md border border-slate-700 px-2.5 py-1 text-xs text-slate-300 hover:border-slate-500"
+              >
+                Tutup
+              </button>
+            </div>
+            <img
+              src={`/api/images/${imageLightbox.image.fileName}`}
+              alt={imageLightbox.image.alt ?? imageLightbox.image.query}
+              className="mt-3 max-h-[65vh] w-full rounded-xl border border-slate-800 bg-black object-contain"
+            />
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              {imageLightbox.image.sourceUrl ? (
+                <a
+                  href={imageLightbox.image.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs text-sky-300 hover:underline"
+                >
+                  Lihat sumber gambar
+                </a>
+              ) : (
+                <span />
+              )}
+              {imageLightbox.sceneIndex !== null && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (imageLightbox.sceneIndex !== null) {
+                      chooseSceneImage(imageLightbox.sceneIndex, imageLightbox.image);
+                    }
+                  }}
+                  disabled={editLocked}
+                  className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-xs font-semibold text-sky-200 hover:border-sky-400 disabled:opacity-40"
+                >
+                  Pakai gambar ini
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
       <footer className="mt-10 border-t border-slate-800 pt-5 text-center text-[11px] text-slate-500">
         Teknik &amp; inspirasi gaya visual: <a href="https://github.com/lemomo-ai/lemo-opuscar" target="_blank" rel="noopener noreferrer" className="underline hover:text-slate-300">Lemo-Opuscar oleh Lemomo (LemoLab)</a> — kode MIT; dokumen CC BY-NC tidak disalin.
         {" "}Lihat <code>THIRD_PARTY.md</code> untuk atribusi lengkap.

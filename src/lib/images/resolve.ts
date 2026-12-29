@@ -413,6 +413,69 @@ async function mapWithLimit<T, R>(items: T[], limit: number, task: (item: T, ind
   return results;
 }
 
+async function collectTopicCandidates(
+  query: string,
+  fetchImpl: FetchLike,
+  timeoutMs: number,
+  limit: number,
+): Promise<ImageCandidate[]> {
+  const collected: ImageCandidate[] = [];
+  const seen = new Set<string>();
+  for (const search of [searchOpenverse, searchWikimedia]) {
+    try {
+      const candidates = await search(query, fetchImpl, timeoutMs);
+      for (const candidate of candidates) {
+        if (seen.has(candidate.imageUrl)) continue;
+        seen.add(candidate.imageUrl);
+        collected.push(candidate);
+        if (collected.length >= limit) return collected;
+      }
+    } catch {
+      // Try the next free provider; image fetch is best-effort.
+    }
+  }
+  return collected;
+}
+
+export interface ResolveImageCandidatesOptions extends ResolveImageOptions {
+  maxCandidates?: number;
+}
+
+/**
+ * Search free providers and download several previewable candidates for a
+ * query. Files are stored locally under their content-source hash so the
+ * editor can preview them before choosing one for the scene/render.
+ */
+export async function resolveSceneImageCandidates(
+  query: string,
+  options: ResolveImageCandidatesOptions = {},
+): Promise<SceneImage[]> {
+  const cleaned = oneLine(query, 100) || "topic";
+  const maxCandidates = Math.min(8, Math.max(1, Math.trunc(options.maxCandidates ?? 4)));
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const timeoutMs = options.searchTimeoutMs ?? SEARCH_TIMEOUT_MS;
+  const candidates = await collectTopicCandidates(cleaned, fetchImpl, timeoutMs, maxCandidates + 2);
+  if (candidates.length === 0) return [];
+  // Allow a couple of extra attempts so one failed download does not shrink the result set.
+  const attempts = candidates.slice(0, Math.min(candidates.length, maxCandidates + 2));
+  const downloaded = await mapWithLimit(attempts, 3, async (candidate) => {
+    try {
+      return await downloadCandidateImage(candidate, cleaned, options);
+    } catch {
+      return null;
+    }
+  });
+  const results: SceneImage[] = [];
+  const seenFiles = new Set<string>();
+  for (const image of downloaded) {
+    if (!image?.fileName || seenFiles.has(image.fileName)) continue;
+    seenFiles.add(image.fileName);
+    results.push(image);
+    if (results.length >= maxCandidates) break;
+  }
+  return results;
+}
+
 export interface EnrichImagesOptions extends ResolveImageOptions {
   concurrency?: number;
 }

@@ -12,6 +12,7 @@ import {
   parseOpenverseResponse,
   parseWikimediaResponse,
   resolveSceneImage,
+  resolveSceneImageCandidates,
 } from "../src/lib/images/resolve";
 import {
   copySceneImageToWorkingDir,
@@ -211,6 +212,47 @@ describe("topic image resolution", () => {
     expect(fs.readdirSync(tempDir)).toEqual([]);
   });
 
+  it("downloads several previewable candidates for one query", async () => {
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.startsWith("https://api.openverse.org/")) {
+        return jsonResponse({
+          results: [
+            openverseCandidate(),
+            openverseCandidate({
+              title: "Coffee beans",
+              url: "https://live.staticflickr.com/4070/coffee_beans.jpg",
+              foreign_landing_url: "https://www.flickr.com/photos/example/456",
+              creator: "Bob",
+              license: "by",
+              width: 800,
+              height: 600,
+            }),
+            openverseCandidate({ width: 100, height: 100, url: "https://example.com/tiny.jpg" }),
+          ],
+        });
+      }
+      if (url.includes("upload.wikimedia.org")) return jsonResponse(wikimediaPayload());
+      if (url.includes("commons.wikimedia.org/w/api.php")) return jsonResponse({ query: { pages: {} } });
+      if (url.includes("staticflickr.com")) return imageResponse();
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const candidates = await resolveSceneImageCandidates("coffee", {
+      fetchImpl,
+      imagesDir: tempDir,
+      maxCandidates: 3,
+    });
+    expect(candidates).toHaveLength(2);
+    expect(candidates[0]?.alt).toBe("Cup of coffee");
+    expect(candidates[1]?.alt).toBe("Coffee beans");
+    expect(candidates[0]?.fileName).not.toBe(candidates[1]?.fileName);
+    for (const candidate of candidates) {
+      expect(isValidImageFileName(candidate.fileName)).toBe(true);
+      expect(fs.existsSync(resolveStoredImagePath(candidate.fileName!, tempDir)!)).toBe(true);
+    }
+  });
+
   it("reuses an existing local file without hitting the network", async () => {
     const fileName = `${"a".repeat(24)}.jpg`;
     fs.writeFileSync(path.join(tempDir, fileName), JPEG_BYTES);
@@ -292,9 +334,14 @@ describe("image API routes", () => {
       }),
     );
     expect(response.status).toBe(200);
-    const body = (await response.json()) as { image: { query: string; fileName: string } };
+    const body = (await response.json()) as {
+      image: { query: string; fileName: string };
+      candidates: Array<{ query: string; fileName: string }>;
+    };
     expect(body.image.query).toBe("coffee beans");
     expect(body.image.fileName).toMatch(/^[a-f0-9]{24}\.jpg$/);
+    expect(body.candidates).toHaveLength(1);
+    expect(body.candidates[0]?.fileName).toBe(body.image.fileName);
     expect(fs.existsSync(path.join(tempDir, body.image.fileName))).toBe(true);
 
     const invalid = await searchImage(
