@@ -213,4 +213,50 @@ describe("editor draft helpers", () => {
     expect(toQuote.onScreenText).toEqual(TEMPLATE_DEFAULT_TEXT.quote);
     expect(switchSceneTemplate(original, "bullet-list", "calm")).toBe(original);
   });
+
+  it("preserves topic images through editing, dirty tracking, duplication, and payloads", () => {
+    const project = projectFixture();
+    project.scenes[0].image = {
+      query: "coffee cup",
+      alt: "Cup of coffee",
+      fileName: `${"a".repeat(24)}.jpg`,
+      source: "openverse",
+      sourceUrl: "https://www.flickr.com/photos/example/123",
+      author: "Etenil",
+      license: "CC BY-SA 2.0",
+    };
+    const editable = toEditableScenes(project);
+    expect(editable[0].image).toEqual(project.scenes[0].image);
+    expect(editable[0].image).not.toBe(project.scenes[0].image);
+    expect(isDraftDirty(project, project.title, editable)).toBe(false);
+
+    const copy = duplicateEditableScene(editable[0]);
+    expect(copy.image).toEqual(editable[0].image);
+    expect(copy.image).not.toBe(editable[0].image);
+    copy.image!.query = "coffee beans";
+
+    editable[0].image = { ...editable[0].image!, query: "coffee beans" };
+    expect(isDraftDirty(project, project.title, editable)).toBe(true);
+    expect(buildScenePayload(editable, "clean")[0].image?.query).toBe("coffee beans");
+
+    const switched = switchSceneTemplate(editable[0], "bullet-list", "clean");
+    expect(switched.image).toEqual(editable[0].image);
+    expect(switched.image).not.toBe(editable[0].image);
+
+    const invalid = [editable[0], editable[1]];
+    invalid[0] = { ...invalid[0], image: { query: "   " } };
+    expect(validateEditable(project.title, invalid)).toBe("Scene 1: kata kunci gambar wajib diisi.");
+    invalid[0] = { ...invalid[0], image: { query: "x".repeat(101) } };
+    expect(validateEditable(project.title, invalid)).toBe("Scene 1: kata kunci gambar maksimal 100 karakter.");
+  });
+
+  it("treats removing a scene image as a dirty edit", () => {
+    const project = projectFixture();
+    project.scenes[0].image = { query: "coffee cup" };
+    const editable = toEditableScenes(project);
+    expect(isDraftDirty(project, project.title, editable)).toBe(false);
+    editable[0].image = undefined;
+    expect(isDraftDirty(project, project.title, editable)).toBe(true);
+    expect(buildScenePayload(editable, "clean")[0].image).toBeUndefined();
+  });
 });

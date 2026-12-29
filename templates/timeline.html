@@ -106,6 +106,35 @@
         opacity: 0.45;
       }
 
+      .scene-image {
+        position: relative;
+        flex: none;
+        width: 100%;
+        height: 140px;
+        margin: 0 0 18px;
+        border-radius: 20px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        background: var(--surface);
+      }
+      .scene-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+      .scene-image-credit {
+        position: absolute;
+        right: 10px;
+        bottom: 10px;
+        max-width: calc(100% - 20px);
+        padding: 4px 8px;
+        border-radius: 999px;
+        background: rgba(0, 0, 0, 0.55);
+        color: #fff;
+        font-size: 10px;
+        line-height: 1.2;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #design.portrait .safe.has-image h1 { margin: 8px 0 18px; font-size: 36px; }
+      #design.portrait .safe.has-image .step { margin-bottom: 12px; padding: 10px 14px; font-size: 22px; }
       /* Landscape 16:9 (960x540 design grid) */
       #design.landscape .safe { left: 64px; right: 64px; top: 44px; bottom: 96px; }
       #design.landscape .kicker { font-size: 14px; }
@@ -115,12 +144,23 @@
       #design.landscape .step { gap: 16px; margin-bottom: 10px; padding: 8px 14px; font-size: 22px; border-radius: 14px; }
       #design.landscape .step-num { width: 32px; height: 32px; font-size: 16px; }
       #design.landscape .footer-mark { left: 64px; bottom: 20px; font-size: 12px; }
+      #design.landscape .safe.has-image { padding-right: 244px; }
+      #design.landscape .scene-image {
+        position: absolute;
+        right: 0;
+        top: 24px;
+        bottom: 24px;
+        width: 214px;
+        height: auto;
+        margin: 0;
+      }
     </style>
   </head>
   <body>
     <div id="stage" data-composition-id="main" data-start="0" data-duration="{{DURATION}}" data-width="{{WIDTH}}" data-height="{{HEIGHT}}" data-fps="30">
       <div id="design" class="{{ORIENTATION}}">
-        <div class="safe">
+        <div class="safe {{IMAGE_CLASS}}">
+          {{IMAGE_HTML}}
           <div class="kicker" id="kicker">Urutan langkah</div>
           <h1 id="headline">{{HEADLINE}}</h1>
           <ol class="steps" id="steps">{{STEPS_HTML}}</ol>
@@ -133,6 +173,7 @@
     {{STYLE_RUNTIME}}
     <script>
       const timeline = createStyledTimeline();
+      if (document.querySelector("#scene-image")) timeline.fromTo("#scene-image", { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.65, ease: "power3.out" }, 0.05);
       timeline.fromTo("#kicker", { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4, ease: "power3.out" }, 0.08);
       timeline.fromTo("#headline", { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: "power3.out" }, 0.2);
       timeline.fromTo(".step", { x: -30, opacity: 0 }, { x: 0, opacity: 1, duration: 0.5, stagger: 0.22, ease: "power3.out" }, 0.42);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { SceneImageDto } from "../lib/api/types";
 
 interface ScenePreviewProps {
   sceneNumber: number;
@@ -9,6 +10,7 @@ interface ScenePreviewProps {
   visualParams: Record<string, unknown>;
   theme: string;
   aspectRatio: string;
+  image?: SceneImageDto | null;
 }
 
 /**
@@ -22,6 +24,7 @@ export default function ScenePreview({
   visualParams,
   theme,
   aspectRatio,
+  image,
 }: ScenePreviewProps) {
   const [html, setHtml] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +37,7 @@ export default function ScenePreview({
     onScreenText,
     visualParams: { ...visualParams, theme },
     aspectRatio,
+    image: image ?? null,
   });
 
   useEffect(() => {
@@ -53,7 +57,10 @@ export default function ScenePreview({
           setError("Isian scene belum valid. Lengkapi kolom wajib dan periksa batas karakternya.");
           return;
         }
-        const nextHtml = await response.text();
+        const nextHtml = (await response.text()).replaceAll(
+          'src="/api/images/',
+          `src="${window.location.origin}/api/images/`,
+        );
         if (!alive) return;
         setError(null);
         setHtml(nextHtml);

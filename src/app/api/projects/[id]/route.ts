@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { apiError } from "../../../../lib/api/errors";
 import { PROJECT_INCLUDE, serializeProject } from "../../../../lib/api/serialize";
 import { prisma } from "../../../../lib/db";
+import { imageFileNameFrom, removeUnreferencedImageFiles } from "../../../../lib/images/storage";
 import { removeRenderFiles } from "../../../../lib/render/files";
 import { UpdateProjectSchema, updateProjectStoryboard } from "../../../../lib/storyboard/project";
 
@@ -39,7 +40,10 @@ export async function DELETE(_request: Request, context: Context) {
     const { id } = await context.params;
     const project = await prisma.project.findUnique({
       where: { id },
-      include: { renderJobs: { select: { outputPath: true } } },
+      include: {
+        scenes: { select: { image: true } },
+        renderJobs: { select: { outputPath: true } },
+      },
     });
     if (!project) return NextResponse.json({ error: "Proyek tidak ditemukan." }, { status: 404 });
     const active = await prisma.renderJob.findFirst({
@@ -54,6 +58,10 @@ export async function DELETE(_request: Request, context: Context) {
     }
     await prisma.project.delete({ where: { id } });
     const removedFiles = removeRenderFiles(project.renderJobs.map((job) => job.outputPath));
+    await removeUnreferencedImageFiles(
+      project.scenes.map((scene) => imageFileNameFrom(scene.image)),
+      prisma,
+    ).catch(() => undefined);
     return NextResponse.json({ ok: true, removedFiles });
   } catch (error) {
     return apiError(error, 400);

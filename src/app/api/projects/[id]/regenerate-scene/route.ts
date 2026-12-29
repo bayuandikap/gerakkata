@@ -6,6 +6,7 @@ import { getLLMProvider } from "../../../../../lib/llm";
 import { formatLLMErrorForUser } from "../../../../../lib/llm/errors";
 import {
   SfxCueSchema,
+  SceneImageSchema,
   TEMPLATE_IDS,
   ThemeSchema,
   DurationSchema,
@@ -13,6 +14,7 @@ import {
 } from "../../../../../lib/storyboard/schema";
 import { resolveTone, ToneSchema } from "../../../../../lib/storyboard/tone";
 import { regenerateScene } from "../../../../../lib/storyboard/service";
+import { enrichScenesWithImages } from "../../../../../lib/images/resolve";
 
 export const runtime = "nodejs";
 
@@ -27,6 +29,7 @@ const RegenerateSceneBodySchema = z
     onScreenText: z.record(z.string(), z.unknown()),
     visualParams: z.record(z.string(), z.unknown()).default({}),
     sfxCue: SfxCueSchema.default("none"),
+    image: SceneImageSchema.optional(),
   })
   .strict();
 
@@ -59,10 +62,20 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         onScreenText: body.onScreenText,
         visualParams: body.visualParams,
         sfxCue: body.sfxCue,
+        image: body.image,
       },
       { provider, maxAttempts: 3 },
     );
-    return NextResponse.json({ scene: result.scene, attempts: result.attempts });
+    const regenerated =
+      body.image &&
+      result.scene.image?.query === body.image.query &&
+      body.image.fileName
+        ? { ...result.scene, image: body.image }
+        : result.scene;
+    const [sceneWithImage] = await enrichScenesWithImages([regenerated], project.title, {
+      concurrency: 1,
+    });
+    return NextResponse.json({ scene: sceneWithImage, attempts: result.attempts });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (message.includes("GEMINI_API_KEY")) {

@@ -4,6 +4,7 @@ import { PROJECT_INCLUDE, serializeProject } from "../../../lib/api/serialize";
 import { prisma } from "../../../lib/db";
 import { getLLMProvider } from "../../../lib/llm";
 import { formatLLMErrorForUser } from "../../../lib/llm/errors";
+import { enrichStoryboardImages } from "../../../lib/images/resolve";
 import { CreateProjectSchema, createProjectFromStoryboard } from "../../../lib/storyboard/project";
 import { generateStoryboard } from "../../../lib/storyboard/service";
 
@@ -45,7 +46,8 @@ export async function POST(request: Request) {
       },
       { provider: getLLMProvider(), maxAttempts: 3 },
     );
-    const created = await createProjectFromStoryboard(body, storyboard);
+    const storyboardWithImages = await enrichStoryboardImages(storyboard);
+    const created = await createProjectFromStoryboard(body, storyboardWithImages);
     const full = await prisma.project.findUniqueOrThrow({
       where: { id: created.id },
       include: PROJECT_INCLUDE,

@@ -29,6 +29,7 @@ import {
 } from "../media/voice-settings";
 import { VOICE_IDS, VOICE_OPTIONS } from "../tts/voices";
 import { resolveStyleId } from "../styles/registry";
+import { imageFileNameFrom, removeUnreferencedImageFiles } from "../images/storage";
 import { DEFAULT_TONE, resolveTone } from "./tone";
 
 export const VOICES = VOICE_OPTIONS.map(({ id, label }) => ({ id, label })) as ReadonlyArray<{
@@ -95,6 +96,7 @@ export interface DbScene {
   templateId: string;
   visualParams: unknown;
   sfxCue: string;
+  image?: unknown;
   durationMs: number | null;
   audioPath: string | null;
   wordTimings: unknown;
@@ -117,6 +119,7 @@ export function storyboardFromDb(project: DbProject, scenes: DbScene[]): Storybo
         onScreenText: scene.onScreenText,
         visualParams: scene.visualParams,
         sfxCue: scene.sfxCue,
+        ...(scene.image ? { image: scene.image } : {}),
       })),
   });
 }
@@ -161,6 +164,7 @@ export async function createProjectFromStoryboard(
           onScreenText: scene.onScreenText as object,
           visualParams: scene.visualParams as object,
           sfxCue: scene.sfxCue,
+          ...(scene.image ? { image: scene.image as object } : {}),
         },
       });
     }
@@ -218,6 +222,7 @@ export async function duplicateProject(projectId: string, db: PrismaClient = def
             onScreenText: scene.onScreenText as object,
             visualParams: scene.visualParams as object,
             sfxCue: scene.sfxCue,
+            ...(scene.image ? { image: scene.image as object } : {}),
           })),
         },
       },
@@ -231,14 +236,17 @@ export async function updateProjectStoryboard(
   update: UpdateProjectInput,
   db: PrismaClient = defaultPrisma,
 ) {
-  return db.$transaction(async (tx) => {
+  const { project, oldImages } = await db.$transaction(async (tx) => {
     const active = await tx.renderJob.findFirst({
       where: { projectId, status: { in: ["queued", "running"] } },
     });
     if (active) {
       throw new Error("Proyek sedang dirender; tunggu selesai sebelum mengubah storyboard.");
     }
-    const existing = await tx.project.findUnique({ where: { id: projectId }, select: { style: true } });
+    const existing = await tx.project.findUnique({
+      where: { id: projectId },
+      select: { style: true, scenes: { select: { image: true } } },
+    });
     if (!existing) throw new Error("Proyek tidak ditemukan.");
     const nextStyle = resolveStyleId(update.style ?? existing.style);
     await tx.project.update({
@@ -269,9 +277,15 @@ export async function updateProjectStoryboard(
           onScreenText: scene.onScreenText as object,
           visualParams: { ...scene.visualParams, theme: nextStyle } as object,
           sfxCue: scene.sfxCue,
+          ...(scene.image ? { image: scene.image as object } : {}),
         },
       });
     }
-    return tx.project.findUnique({ where: { id: projectId } });
+    return {
+      project: await tx.project.findUnique({ where: { id: projectId } }),
+      oldImages: existing.scenes.map((scene) => imageFileNameFrom(scene.image)),
+    };
   });
+  await removeUnreferencedImageFiles(oldImages, db).catch(() => undefined);
+  return project;
 }

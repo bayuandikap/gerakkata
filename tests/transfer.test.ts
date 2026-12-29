@@ -27,6 +27,15 @@ function storyboardFixture(): Storyboard {
         onScreenText: { headline: "Kopi rumahan", subheadline: "Mudah dan hemat" },
         visualParams: { theme: "bold", layout: "center" },
         sfxCue: "pop",
+        image: {
+          query: "coffee cup",
+          alt: "Cup of coffee",
+          fileName: `${"a".repeat(24)}.jpg`,
+          source: "openverse",
+          sourceUrl: "https://www.flickr.com/photos/example/123",
+          author: "Etenil",
+          license: "CC BY-SA 2.0",
+        },
       },
       {
         id: "scene-2",
@@ -92,6 +101,7 @@ describe("storyboard JSON transfer", () => {
     expect(transfer.sfxVolume).toBe(0.7);
     expect(transfer.scenes).toHaveLength(2);
     expect(transfer.scenes[0].templateId).toBe("title-hook");
+    expect(transfer.scenes[0].image).toEqual(storyboardFixture().scenes[0].image);
     expect(transfer.scenes[1].onScreenText).toEqual({
       headline: "Tiga bahan",
       items: ["Biji kopi", "Air panas"],
@@ -156,6 +166,7 @@ describe("storyboard JSON transfer", () => {
       expect(scene.audioPath).toBeNull();
       expect(scene.wordTimings).toBeNull();
     }
+    expect(imported.scenes[0].image).toEqual(storyboardFixture().scenes[0].image);
   });
 
   it("rejects malformed or unsupported transfer payloads", async () => {

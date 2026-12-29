@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { JobDto, ProjectDto } from "../lib/api/types";
+import type { JobDto, ProjectDto, SceneImageDto } from "../lib/api/types";
 import { DEFAULT_MUSIC_VOLUME, DEFAULT_SFX_VOLUME } from "../lib/media/audio-settings";
 import {
   DEFAULT_SCENE_PAUSE_MS,
@@ -204,6 +204,7 @@ export default function GerakKataApp() {
   const [pronunciationNote, setPronunciationNote] = useState<string | null>(null);
   const [sampleVoiceBusy, setSampleVoiceBusy] = useState<string | null>(null);
   const [regeneratingKey, setRegeneratingKey] = useState<string | null>(null);
+  const [imageBusyKey, setImageBusyKey] = useState<string | null>(null);
   const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
   const sampleUrlRef = useRef<string | null>(null);
   const [form, setForm] = useState<FormState>({
@@ -493,6 +494,40 @@ export default function GerakKataApp() {
     );
   }
 
+  function updateSceneImageQuery(index: number, query: string) {
+    setEditable((prev) =>
+      prev.map((scene, i) =>
+        i === index
+          ? { ...scene, image: query.length > 0 ? { query } : undefined }
+          : scene,
+      ),
+    );
+  }
+
+  async function handleSearchSceneImage(index: number) {
+    const scene = editable[index];
+    const query = scene?.image?.query.trim() ?? "";
+    if (!scene || !query) return;
+    setImageBusyKey(scene.key);
+    setError(null);
+    setNotice(null);
+    try {
+      const data = await apiFetch<{ image: SceneImageDto }>("/api/images/search", {
+        method: "POST",
+        timeoutMs: 45_000,
+        body: JSON.stringify({ query }),
+      });
+      setEditable((prev) =>
+        prev.map((item, i) => (i === index ? { ...item, image: data.image } : item)),
+      );
+      setNotice(`Gambar topik untuk scene ${index + 1} berhasil dicari dan disimpan.`);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setImageBusyKey(null);
+    }
+  }
+
   function updateSceneListItem(index: number, key: string, itemIndex: number, value: string) {
     setEditable((prev) =>
       prev.map((scene, i) => {
@@ -553,10 +588,12 @@ export default function GerakKataApp() {
           onScreenText: Record<string, unknown>;
           visualParams: Record<string, unknown>;
           sfxCue: string;
+          image?: SceneImageDto;
         };
         attempts: number;
       }>(`/api/projects/${active.id}/regenerate-scene`, {
         method: "POST",
+        timeoutMs: 60_000,
         body: JSON.stringify({
           templateId: scene.templateId,
           tone,
@@ -567,6 +604,7 @@ export default function GerakKataApp() {
           onScreenText: scene.onScreenText,
           visualParams: scene.visualParams,
           sfxCue: scene.sfxCue,
+          image: scene.image,
         }),
       });
       setEditable((prev) =>
@@ -579,6 +617,7 @@ export default function GerakKataApp() {
                 onScreenText: data.scene.onScreenText,
                 visualParams: data.scene.visualParams,
                 sfxCue: data.scene.sfxCue,
+                image: data.scene.image,
               }
             : item,
         ),
@@ -1511,6 +1550,88 @@ export default function GerakKataApp() {
                             />
                           </label>
 
+                          <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900/40 p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-slate-300">Gambar topik</span>
+                              {scene.image?.fileName ? (
+                                <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                                  Gambar siap
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-slate-500">Belum ada gambar</span>
+                              )}
+                            </div>
+                            <div className="mt-2 flex gap-2">
+                              <input
+                                value={scene.image?.query ?? ""}
+                                maxLength={100}
+                                placeholder="Kata kunci gambar, mis. coffee beans"
+                                aria-label={`Kata kunci gambar scene ${index + 1}`}
+                                onChange={(e) => updateSceneImageQuery(index, e.target.value)}
+                                disabled={editLocked || imageBusyKey === scene.key}
+                                className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleSearchSceneImage(index)}
+                                disabled={
+                                  editLocked ||
+                                  imageBusyKey !== null ||
+                                  !(scene.image?.query ?? "").trim()
+                                }
+                                className="flex-none rounded-lg border border-sky-500/40 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:border-sky-400 disabled:opacity-40"
+                              >
+                                {imageBusyKey === scene.key ? "Mencari..." : "Cari gambar"}
+                              </button>
+                            </div>
+                            {scene.image?.fileName && (
+                              <div className="mt-3 flex items-start gap-3">
+                                <img
+                                  src={`/api/images/${scene.image.fileName}`}
+                                  alt={scene.image.alt ?? scene.image.query}
+                                  className="h-16 w-24 flex-none rounded-md border border-slate-700 object-cover"
+                                />
+                                <div className="min-w-0 flex-1 text-[11px] text-slate-400">
+                                  <p className="truncate text-slate-300">
+                                    {scene.image.alt ?? scene.image.query}
+                                  </p>
+                                  <p className="mt-0.5 text-[10px] text-slate-500">
+                                    {scene.image.source === "wikimedia"
+                                      ? "Wikimedia Commons"
+                                      : "Openverse"}
+                                    {scene.image.author ? ` · ${scene.image.author}` : ""}
+                                    {scene.image.license ? ` · ${scene.image.license}` : ""}
+                                  </p>
+                                  <div className="mt-1.5 flex flex-wrap gap-2">
+                                    {scene.image.sourceUrl && (
+                                      <a
+                                        href={scene.image.sourceUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="text-sky-300 hover:underline"
+                                      >
+                                        Sumber
+                                      </a>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => updateScene(index, { image: undefined })}
+                                      disabled={editLocked || imageBusyKey === scene.key}
+                                      className="text-rose-300 hover:underline disabled:opacity-40"
+                                    >
+                                      Hapus gambar
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                            <p className="mt-2 text-[10px] text-slate-500">
+                              Dicari otomatis dari Openverse/Wikimedia Commons (gratis, tanpa API key) dan
+                              disimpan lokal untuk pratinjau serta render. Kata kunci bahasa Inggris memberi
+                              hasil terbaik.
+                            </p>
+                          </div>
+
                           <div className="mt-4 space-y-3">
                             {(TEMPLATE_FIELDS[scene.templateId] ?? []).map((field) => {
                               if (field.kind === "text") {
@@ -1606,6 +1727,7 @@ export default function GerakKataApp() {
                           visualParams={scene.visualParams}
                           theme={style}
                           aspectRatio={aspectRatio}
+                          image={scene.image}
                         />
                       </div>
                     </div>

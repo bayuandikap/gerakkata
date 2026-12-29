@@ -128,6 +128,39 @@ describe("StoryboardSchema", () => {
       SceneSchema.safeParse({ ...board.scenes[0], narration: "hai" }).success,
     ).toBe(false);
   });
+
+  it("accepts optional topic image metadata and rejects unsafe image fields", () => {
+    const scene = validStoryboard().scenes[0];
+    const valid = {
+      ...scene,
+      image: {
+        query: "coffee beans brewing",
+        alt: "Coffee cup",
+        fileName: `${"a".repeat(24)}.jpg`,
+        source: "openverse",
+        sourceUrl: "https://www.flickr.com/photos/example/123",
+        author: "Etenil",
+        license: "CC BY-SA 2.0",
+      },
+    };
+    expect(SceneSchema.safeParse(valid).success).toBe(true);
+    expect(SceneSchema.safeParse({ ...scene, image: { query: "   " } }).success).toBe(false);
+    expect(
+      SceneSchema.safeParse({ ...scene, image: { query: "coffee", fileName: "../secret.jpg" } }).success,
+    ).toBe(false);
+    expect(
+      SceneSchema.safeParse({
+        ...scene,
+        image: { query: "coffee", sourceUrl: "javascript:alert(1)" },
+      }).success,
+    ).toBe(false);
+    expect(
+      SceneSchema.safeParse({ ...scene, image: { query: "coffee", source: "paid-api" } }).success,
+    ).toBe(false);
+    expect(
+      SceneSchema.safeParse({ ...scene, image: { query: "coffee", html: "<img>" } }).success,
+    ).toBe(false);
+  });
 });
 
 describe("normalizeLanguage", () => {

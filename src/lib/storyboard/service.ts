@@ -236,6 +236,7 @@ export async function regenerateScene(
       onScreenText: record.onScreenText,
       visualParams: { ...rawVisual, theme: request.style },
       sfxCue: record.sfxCue ?? request.sfxCue,
+      image: record.image ?? request.image,
     };
     const parsed = SceneSchema.safeParse(candidate);
     if (!parsed.success) {

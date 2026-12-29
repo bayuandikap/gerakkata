@@ -18,6 +18,8 @@ import type { TTSProviderName } from "../tts";
 import { synthesizeSceneSpeech } from "../tts";
 import { getPronunciations } from "../tts/pronunciation-store";
 import { storyboardFromDb } from "../storyboard/project";
+import { enrichScenesWithImages } from "../images/resolve";
+import { copySceneImageToWorkingDir } from "../images/storage";
 
 const ROOT = process.cwd();
 const TEMP_ROOT = "/tmp/gerakkata";
@@ -53,7 +55,7 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
   };
 
   try {
-    const storyboard = storyboardFromDb(project, project.scenes);
+    let storyboard = storyboardFromDb(project, project.scenes);
     const quality = normalizeRenderQuality(job.quality);
     const aspectRatio = job.aspectRatio === "16:9" ? "16:9" : "9:16";
     const { width, height } = getResolution(aspectRatio, quality);
@@ -67,6 +69,21 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
     fs.mkdirSync(workDir, { recursive: true });
 
     const provider = (process.env.TTS_PROVIDER ?? "auto") as TTSProviderName;
+    await log("tts", 4, "Menyiapkan gambar topik untuk tiap scene...");
+    const enrichedScenes = await enrichScenesWithImages(storyboard.scenes, storyboard.title, {
+      concurrency: 2,
+      searchTimeoutMs: 4_000,
+      downloadTimeoutMs: 6_000,
+    });
+    storyboard = { ...storyboard, scenes: enrichedScenes };
+    for (let i = 0; i < enrichedScenes.length; i++) {
+      const dbScene = project.scenes.find((item) => item.order === i);
+      const image = enrichedScenes[i].image;
+      if (dbScene && image && JSON.stringify(dbScene.image ?? null) !== JSON.stringify(image)) {
+        await db.scene.update({ where: { id: dbScene.id }, data: { image: image as object } });
+      }
+    }
+    await assertJobRunning(jobId, db);
     await log(
       "tts",
       8,
@@ -149,12 +166,15 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
       await assertJobRunning(jobId, db);
       const timing = timeline.scenes[i];
       const segmentPath = path.join(workDir, `scene-${i}.mp4`);
+      const sceneDir = path.join(workDir, `scene-${i}`);
+      const imageSrc = copySceneImageToWorkingDir(storyboard.scenes[i].image, sceneDir);
       renderComposition({
-        workingDir: path.join(workDir, `scene-${i}`),
+        workingDir: sceneDir,
         html: renderStoryboardSceneHtml(storyboard.scenes[i], {
           width,
           height,
           durationSec: (timing.durationMs + 60) / 1000,
+          imageSrc: imageSrc ?? "",
         }),
         outputPath: segmentPath,
         width,

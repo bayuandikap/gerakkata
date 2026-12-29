@@ -207,6 +207,62 @@ describe("duplicating projects", () => {
     ).toThrow();
   });
 
+  it("stores, duplicates, and updates optional scene image metadata", async () => {
+    const storyboard = storyboardFixture();
+    storyboard.scenes[0].image = {
+      query: "coffee cup",
+      alt: "Cup of coffee",
+      fileName: `${"a".repeat(24)}.jpg`,
+      source: "openverse",
+      sourceUrl: "https://www.flickr.com/photos/example/123",
+      author: "Etenil",
+      license: "CC BY-SA 2.0",
+    };
+    const created = await createProjectFromStoryboard(
+      {
+        inputText: "Cara membuat kopi rumahan",
+        durationSec: 60,
+        aspectRatio: "9:16",
+        style: "bold",
+        language: "id",
+        voice: "id-ID-ArdiNeural",
+      },
+      storyboard,
+      undefined,
+      db,
+    );
+    const scenes = await db.scene.findMany({
+      where: { projectId: created.id },
+      orderBy: { order: "asc" },
+    });
+    expect(scenes[0].image).toEqual(storyboard.scenes[0].image);
+    expect(scenes[1].image).toBeNull();
+
+    const copy = await duplicateProject(created.id, db);
+    const copiedScenes = await db.scene.findMany({
+      where: { projectId: copy.id },
+      orderBy: { order: "asc" },
+    });
+    expect(copiedScenes[0].image).toEqual(storyboard.scenes[0].image);
+
+    const changed = storyboardFixture();
+    changed.scenes[1].image = { query: "hot water", source: "wikimedia", license: "CC0" };
+    const update = UpdateProjectSchema.parse({ title: "Kopi Baru", scenes: changed.scenes });
+    await updateProjectStoryboard(created.id, update, db);
+    const updatedScenes = await db.scene.findMany({
+      where: { projectId: created.id },
+      orderBy: { order: "asc" },
+    });
+    expect(updatedScenes[0].image).toBeNull();
+    expect(updatedScenes[1].image).toEqual(changed.scenes[1].image);
+    expect(() =>
+      UpdateProjectSchema.parse({
+        title: "Kopi",
+        scenes: [{ ...storyboard.scenes[0], image: { query: "x", fileName: "../evil.jpg" } }, storyboard.scenes[1]],
+      }),
+    ).toThrow();
+  });
+
   it("keeps duplicated titles within 120 characters", () => {
     const longTitle = "A".repeat(120);
     const copyTitle = duplicateProjectTitle(longTitle, []);

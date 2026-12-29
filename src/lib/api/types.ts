@@ -1,3 +1,7 @@
+import type { SceneImage } from "../storyboard/schema";
+
+export type SceneImageDto = SceneImage;
+
 export interface SceneDto {
   id: string;
   order: number;
@@ -6,6 +10,7 @@ export interface SceneDto {
   templateId: string;
   visualParams: Record<string, unknown>;
   sfxCue: string;
+  image?: SceneImageDto | null;
   durationMs: number | null;
   wordTimings: unknown;
 }

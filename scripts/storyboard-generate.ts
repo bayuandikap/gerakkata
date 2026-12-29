@@ -10,6 +10,7 @@ import { GeminiLLMProvider } from "../src/lib/llm/gemini";
 import type { LLMProvider } from "../src/lib/llm/provider";
 import type { StoryboardRequest } from "../src/lib/storyboard/prompt";
 import { generateStoryboard } from "../src/lib/storyboard/service";
+import { enrichStoryboardImages } from "../src/lib/images/resolve";
 import { AspectRatioSchema, DurationSchema, LanguageSchema, ThemeSchema, type Storyboard } from "../src/lib/storyboard/schema";
 
 function parseArgs(argv: string[]): { request: StoryboardRequest; demo: boolean } {
@@ -102,7 +103,10 @@ async function main(): Promise<void> {
   const provider: LLMProvider = demo ? new DemoLLMProvider() : new GeminiLLMProvider();
   console.log(`[M3] Provider: ${provider.id} · ${request.durationSec}s · ${request.aspectRatio} · ${request.style}`);
 
-  const { storyboard, attempts } = await generateStoryboard(request, { provider, maxAttempts: 3 });
+  const generated = await generateStoryboard(request, { provider, maxAttempts: 3 });
+  const { attempts } = generated;
+  console.log(`[M3] Mencari gambar topik gratis untuk ${generated.storyboard.scenes.length} scene...`);
+  const storyboard = await enrichStoryboardImages(generated.storyboard);
   const outDir = path.join(process.cwd(), "storage", "storyboards");
   fs.mkdirSync(outDir, { recursive: true });
   const outPath = path.join(outDir, `${Date.now()}.json`);

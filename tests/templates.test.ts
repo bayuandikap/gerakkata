@@ -216,6 +216,50 @@ describe("approved templates", () => {
     expect(timelineHtml).toContain('<span class="step-num">1</span>');
   });
 
+  it("renders topic images with escaped attribution in all 7 approved templates", () => {
+    for (const scene of scenes as Scene[]) {
+      const withImage: Scene = {
+        ...scene,
+        image: {
+          query: "coffee <cup>",
+          alt: 'Cup & "beans"',
+          fileName: `${"a".repeat(24)}.jpg`,
+          source: "openverse",
+          sourceUrl: "https://www.flickr.com/photos/example/123",
+          author: "<b>Alice & Bob</b>",
+          license: "CC BY-SA 4.0",
+        },
+      };
+      const html = renderStoryboardSceneHtml(withImage, {
+        width: 540,
+        height: 960,
+        durationSec: 8,
+        imageSrc: `./${withImage.image!.fileName}`,
+      });
+      expect(html, scene.templateId).toContain('class="scene-image"');
+      expect(html, scene.templateId).toContain(`src="./${withImage.image!.fileName}"`);
+      expect(html, scene.templateId).toContain("&lt;b&gt;Alice &amp; Bob&lt;/b&gt; · CC BY-SA 4.0");
+      expect(html, scene.templateId).toContain("Cup &amp; &quot;beans&quot;");
+      expect(html, scene.templateId).not.toContain("<b>Alice");
+      expect(html, scene.templateId).toContain('class="safe has-image"');
+
+      const landscape = renderStoryboardSceneHtml(withImage, {
+        width: 960,
+        height: 540,
+        durationSec: 8,
+      });
+      expect(landscape, `${scene.templateId} landscape`).toContain("#design.landscape .safe.has-image");
+      expect(landscape, `${scene.templateId} landscape`).toContain('class="scene-image"');
+    }
+    const noImage = renderStoryboardSceneHtml(scenes[0] as Scene, {
+      width: 540,
+      height: 960,
+      durationSec: 8,
+    });
+    expect(noImage).not.toContain('id="scene-image"');
+    expect(noImage).not.toContain('class="safe has-image"');
+  });
+
   it("escapes list items and template-specific fields from LLM scenes", () => {
     const base = scenes[1] as Extract<Scene, { templateId: "bullet-list" }>;
     const scene: Scene = {

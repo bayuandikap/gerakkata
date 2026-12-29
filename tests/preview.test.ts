@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { POST as previewPost } from "../src/app/api/preview/route";
 import { GET as gsapGet } from "../src/app/api/preview/gsap/route";
@@ -46,6 +49,48 @@ describe("buildScenePreviewHtml", () => {
     }
   });
 
+  it("shows a stored topic image with escaped attribution and omits missing files", () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "gerakkata-preview-"));
+    const previous = process.env.GERAKKATA_IMAGES_DIR;
+    process.env.GERAKKATA_IMAGES_DIR = tempDir;
+    try {
+      const fileName = `${"a".repeat(24)}.jpg`;
+      fs.writeFileSync(path.join(tempDir, fileName), Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+      const html = buildScenePreviewHtml({
+        templateId: "title-hook",
+        aspectRatio: "9:16",
+        onScreenText: { headline: "Judul", subheadline: "Sub" },
+        visualParams: { theme: "clean", layout: "center" },
+        image: {
+          query: "coffee cup",
+          alt: 'Cup <b>"coffee"</b>',
+          fileName,
+          source: "openverse",
+          author: "A & B",
+          license: "CC BY 4.0",
+        },
+      });
+      expect(html).toContain(`src="/api/images/${fileName}"`);
+      expect(html).toContain('alt="Cup &lt;b&gt;&quot;coffee&quot;&lt;/b&gt;"');
+      expect(html).toContain("A &amp; B · CC BY 4.0");
+      expect(html).toContain('class="safe has-image"');
+
+      const missing = buildScenePreviewHtml({
+        templateId: "title-hook",
+        aspectRatio: "9:16",
+        onScreenText: { headline: "Judul", subheadline: "Sub" },
+        visualParams: { theme: "clean", layout: "center" },
+        image: { query: "coffee cup", fileName: `${"b".repeat(24)}.jpg` },
+      });
+      expect(missing).not.toContain('id="scene-image"');
+      expect(missing).not.toContain('class="safe has-image"');
+    } finally {
+      if (previous === undefined) delete process.env.GERAKKATA_IMAGES_DIR;
+      else process.env.GERAKKATA_IMAGES_DIR = previous;
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
   it("rejects invalid scene text with a Zod error", () => {
     expect(() =>
       buildScenePreviewHtml({
@@ -56,6 +101,19 @@ describe("buildScenePreviewHtml", () => {
       }),
     ).toThrow();
   });
+
+  it("rejects invalid image metadata with a Zod error", () => {
+    expect(() =>
+      buildScenePreviewHtml({
+        templateId: "quote",
+        aspectRatio: "9:16",
+        onScreenText: { quote: "Kutipan", author: "Penulis" },
+        visualParams: { theme: "clean" },
+        image: { query: "coffee", fileName: "../evil.jpg" },
+      }),
+    ).toThrow();
+  });
+
 });
 
 describe("preview API routes", () => {
@@ -68,6 +126,7 @@ describe("preview API routes", () => {
           aspectRatio: "9:16",
           onScreenText: { quote: "Kecil tapi konsisten.", author: "GerakKata" },
           visualParams: { theme: "calm" },
+          image: { query: "coffee cup" },
         }),
       }),
     );
