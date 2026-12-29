@@ -6,6 +6,7 @@ export interface SceneDto {
   templateId: string;
   visualParams: Record<string, unknown>;
   sfxCue: string;
+  image?: string;
   durationMs: number | null;
   wordTimings: unknown;
 }

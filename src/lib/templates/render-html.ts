@@ -20,6 +20,8 @@ export interface RenderSceneHtmlOptions {
   variables?: Record<string, string>;
   /** Script source for GSAP; renders use the local file, previews use an API route. */
   gsapSrc?: string;
+  /** Optional related image filename (relative to the composition working dir). */
+  imageSrc?: string;
 }
 
 export interface RenderCompositionOptions {
@@ -158,7 +160,19 @@ export function renderSceneHtml(options: RenderSceneHtmlOptions): string {
   };
 
   const template = fs.readFileSync(templatePath, "utf8");
-  return fillTemplatePlaceholders(templateId, template, values);
+  const filled = fillTemplatePlaceholders(templateId, template, values);
+  if (!options.imageSrc) return filled;
+  const imageTag =
+    `<style>.gerakkata-scene-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.45;z-index:0;pointer-events:none;}#stage>*:not(.gerakkata-scene-image){position:relative;z-index:1;}</style>` +
+    `<img class="gerakkata-scene-image" src="${escapeHtml(options.imageSrc)}" alt="" />`;
+  const stageClose = `<div id="gk-transition"></div>\n    </div>`;
+  if (filled.includes(stageClose)) {
+    return filled.replace(stageClose, `<div id="gk-transition"></div>\n    ${imageTag}\n    </div>`);
+  }
+  if (filled.includes("</body>")) {
+    return filled.replace("</body>", `${imageTag}\n</body>`);
+  }
+  return `${filled}\n${imageTag}`;
 }
 
 /** Render one HTML composition to a silent MP4 via HyperFrames with 1 worker. */

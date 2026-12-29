@@ -60,7 +60,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         visualParams: body.visualParams,
         sfxCue: body.sfxCue,
       },
-      { provider, maxAttempts: 3 },
+      { provider, maxAttempts: 5 },
     );
     return NextResponse.json({ scene: result.scene, attempts: result.attempts });
   } catch (error) {

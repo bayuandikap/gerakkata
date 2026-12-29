@@ -134,6 +134,7 @@ export async function importStoryboardTransfer(
           onScreenText: scene.onScreenText as object,
           visualParams: scene.visualParams as object,
           sfxCue: scene.sfxCue,
+          image: scene.image ?? null,
         },
       });
     }

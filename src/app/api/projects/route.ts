@@ -43,7 +43,7 @@ export async function POST(request: Request) {
         language: body.language,
         tone: body.tone,
       },
-      { provider: getLLMProvider(), maxAttempts: 3 },
+      { provider: getLLMProvider(), maxAttempts: 7 },
     );
     const created = await createProjectFromStoryboard(body, storyboard);
     const full = await prisma.project.findUniqueOrThrow({

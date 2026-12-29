@@ -44,6 +44,7 @@ model Scene {
   templateId   String
   visualParams Json
   sfxCue       String   @default("none")
+  image        String?
   durationMs   Int?
   audioPath    String?
   wordTimings  Json?

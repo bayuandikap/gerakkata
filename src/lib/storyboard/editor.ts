@@ -15,6 +15,7 @@ export interface EditableScene {
   onScreenText: Record<string, unknown>;
   visualParams: Record<string, unknown>;
   sfxCue: string;
+  image?: string;
 }
 
 export type SceneField =
@@ -95,6 +96,7 @@ export function toEditableScenes(project: ProjectDto): EditableScene[] {
     onScreenText: cloneRecord(scene.onScreenText as Record<string, unknown>),
     visualParams: normalizeVisualParams(scene.templateId, scene.visualParams, project.style),
     sfxCue: scene.sfxCue,
+    image: scene.image ?? undefined,
   }));
 }
 
@@ -126,6 +128,7 @@ export function duplicateEditableScene(scene: EditableScene): EditableScene {
     key: `copy-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     onScreenText: cloneRecord(scene.onScreenText),
     visualParams: cloneRecord(scene.visualParams),
+    image: scene.image,
   };
 }
 
@@ -180,6 +183,7 @@ export interface StoryboardScenePayload {
   onScreenText: Record<string, unknown>;
   visualParams: Record<string, unknown>;
   sfxCue: string;
+  image?: string;
 }
 
 /** Build the PUT /api/projects/:id scene payload from the editor draft. */
@@ -191,6 +195,7 @@ export function buildScenePayload(editable: EditableScene[], theme: string): Sto
     onScreenText: scene.onScreenText,
     visualParams: normalizeVisualParams(scene.templateId, scene.visualParams, theme),
     sfxCue: scene.sfxCue,
+    image: scene.image ?? undefined,
   }));
 }
 
@@ -244,6 +249,7 @@ export function projectSignature(project: ProjectDto): string {
       onScreenText: scene.onScreenText,
       visualParams: normalizeVisualParams(scene.templateId, scene.visualParams, project.style),
       sfxCue: scene.sfxCue,
+      image: scene.image ?? undefined,
     })),
   });
 }

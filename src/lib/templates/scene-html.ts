@@ -62,7 +62,7 @@ export function sceneTemplateVariables(scene: Scene): Record<string, string> {
 /** Render one storyboard scene using its approved HTML/CSS/GSAP template. */
 export function renderStoryboardSceneHtml(
   scene: Scene,
-  options: Pick<RenderSceneHtmlOptions, "width" | "height" | "durationSec">,
+  options: Pick<RenderSceneHtmlOptions, "width" | "height" | "durationSec" | "imageSrc">,
 ): string {
   return renderSceneHtml({
     templateId: scene.templateId,
@@ -71,5 +71,6 @@ export function renderStoryboardSceneHtml(
     height: options.height,
     durationSec: options.durationSec,
     variables: sceneTemplateVariables(scene),
+    imageSrc: options.imageSrc,
   });
 }

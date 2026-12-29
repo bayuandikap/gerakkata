@@ -58,6 +58,8 @@ const BaseScene = {
   id: z.string().regex(/^scene-\d+$/, "Scene id must look like scene-1"),
   narration: z.string().trim().min(8, "Narration is too short").max(700),
   sfxCue: SfxCueSchema.default("none"),
+  // Optional uploaded image filename served by /api/images/[filename].
+  image: z.string().trim().max(120).optional(),
 };
 
 export const TitleHookSceneSchema = z

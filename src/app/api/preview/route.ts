@@ -13,12 +13,14 @@ export async function POST(request: Request) {
       onScreenText?: unknown;
       visualParams?: unknown;
       aspectRatio?: unknown;
+      imageSrc?: unknown;
     };
     const html = buildScenePreviewHtml({
       templateId: body.templateId,
       onScreenText: body.onScreenText,
       visualParams: body.visualParams,
       aspectRatio: body.aspectRatio,
+      imageSrc: body.imageSrc,
     });
     return new NextResponse(html, {
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },

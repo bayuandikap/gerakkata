@@ -131,6 +131,10 @@ interface FormState {
 
 type ApiInit = RequestInit & { timeoutMs?: number };
 
+// The ngrok free domain shows a warning page on browser GET requests.
+// This header skips it so API calls work before the visitor clicks through.
+const NGROK_HEADERS = { "ngrok-skip-browser-warning": "true" };
+
 async function apiFetch<T>(url: string, init?: ApiInit): Promise<T> {
   const { timeoutMs = 120_000, ...requestInit } = init ?? {};
   const controller = new AbortController();
@@ -140,7 +144,7 @@ async function apiFetch<T>(url: string, init?: ApiInit): Promise<T> {
     response = await fetch(url, {
       cache: "no-store",
       ...requestInit,
-      headers: { "Content-Type": "application/json", ...(requestInit.headers ?? {}) },
+      headers: { "Content-Type": "application/json", ...NGROK_HEADERS, ...(requestInit.headers ?? {}) },
       signal: controller.signal,
     });
   } catch (err) {
@@ -151,13 +155,23 @@ async function apiFetch<T>(url: string, init?: ApiInit): Promise<T> {
   } finally {
     window.clearTimeout(timer);
   }
-  const data = (await response.json().catch(() => ({}))) as {
+  const text = await response.text();
+  let data = {} as {
     error?: string;
     issues?: string[];
   } & T;
+  try {
+    data = (text ? JSON.parse(text) : {}) as typeof data;
+  } catch {
+    data = {} as typeof data;
+  }
   if (!response.ok) {
     const detail = data.issues?.length ? ` (${data.issues.join("; ")})` : "";
-    throw new Error(`${data.error ?? `Permintaan gagal (${response.status})`}${detail}`);
+    const fallback =
+      response.status === 401 || response.status === 403
+        ? `Akses ditolak (${response.status}). Muat ulang halaman ini, lalu coba lagi.`
+        : `Permintaan gagal (${response.status})`;
+    throw new Error(`${data.error ?? fallback}${detail}`);
   }
   return data;
 }
@@ -220,6 +234,7 @@ export default function GerakKataApp() {
   const [renderQuality, setRenderQuality] = useState<"test" | "full">("test");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pollError, setPollError] = useState<string | null>(null);
   const [health, setHealth] = useState<{ queued: number; running: number } | null>(null);
   const dirty = isDraftDirty(active, title, editable, {
     musicVolume,
@@ -270,7 +285,7 @@ export default function GerakKataApp() {
 
   // Load data-only style cards (previews are pre-rendered static PNG files).
   useEffect(() => {
-    fetch("/api/styles", { cache: "no-store" })
+    fetch("/api/styles", { cache: "no-store", headers: NGROK_HEADERS })
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error("Gagal memuat gaya visual."))))
       .then((data: { styles?: StyleCard[] }) => {
         if (Array.isArray(data.styles) && data.styles.length > 0) setStyles(data.styles);
@@ -289,7 +304,7 @@ export default function GerakKataApp() {
 
   // Load the editable pronunciation dictionary (seeded with defaults server-side).
   useEffect(() => {
-    fetch("/api/settings/pronunciations", { cache: "no-store" })
+    fetch("/api/settings/pronunciations", { cache: "no-store", headers: NGROK_HEADERS })
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error("Gagal memuat kamus pengucapan."))))
       .then((data: { entries?: PronunciationEntry[] }) => {
         if (Array.isArray(data.entries)) setPronunciations(data.entries);
@@ -322,7 +337,7 @@ export default function GerakKataApp() {
     let alive = true;
     async function loadHealth() {
       try {
-        const response = await fetch("/api/health", { cache: "no-store" });
+        const response = await fetch("/api/health", { cache: "no-store", headers: NGROK_HEADERS });
         const data = await response.json();
         if (alive) setHealth({ queued: data.queued, running: data.running });
       } catch {
@@ -350,6 +365,7 @@ export default function GerakKataApp() {
       try {
         const data = await apiFetch<{ job: JobDto }>(`/api/jobs/${activeJobId}`, { timeoutMs: 10_000 });
         if (!alive) return;
+        setPollError(null);
         setActive((prev) => (prev ? withJob(prev, data.job) : prev));
         if (["done", "failed", "canceled"].includes(data.job.status)) {
           if (data.job.status === "done") setNotice("Video selesai dibuat. Selamat menonton!");
@@ -360,7 +376,8 @@ export default function GerakKataApp() {
         }
       } catch (err) {
         if (!alive) return;
-        setError((err as Error).message);
+        // Keep polling soft: one failed request must not look like a failed render.
+        setPollError((err as Error).message);
       }
       if (alive) timer = window.setTimeout(poll, 1500);
     }
@@ -377,7 +394,7 @@ export default function GerakKataApp() {
     try {
       const response = await fetch("/api/tts/sample", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...NGROK_HEADERS },
         body: JSON.stringify({ voice: voiceId, ratePercent, pitchHz }),
       });
       if (!response.ok) {
@@ -445,28 +462,121 @@ export default function GerakKataApp() {
     ) {
       return;
     }
-    setBusy("create");
     setError(null);
     setNotice(null);
-    try {
-      const data = await apiFetch<{ project: ProjectDto; attempts: number }>("/api/projects", {
-        method: "POST",
-        body: JSON.stringify({ ...form, language: "id" }),
-      });
-      setSearchQuery("");
-      searchRef.current = "";
-      await refreshProjects();
-      selectProject(data.project);
-      setNotice(`Storyboard dibuat dalam ${data.attempts} percobaan. Periksa atau sunting sebelum render.`);
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(null);
+    const maxCreateAttempts = 5;
+    let lastError: string | null = null;
+    for (let attempt = 1; attempt <= maxCreateAttempts; attempt += 1) {
+      if (attempt > 1) {
+        setNotice(`Mencoba lagi (${attempt - 1}/${maxCreateAttempts - 1})...`);
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      setBusy("create");
+      try {
+        const data = await apiFetch<{ project: ProjectDto; attempts: number }>("/api/projects", {
+          method: "POST",
+          body: JSON.stringify({ ...form, language: "id" }),
+        });
+        setSearchQuery("");
+        searchRef.current = "";
+        await refreshProjects();
+        selectProject(data.project);
+        setNotice(`Storyboard dibuat dalam ${data.attempts} percobaan. Periksa atau sunting sebelum render.`);
+        return;
+      } catch (err) {
+        lastError = (err as Error).message;
+        const isRetryable =
+          lastError.includes("Estimated narration duration") ||
+          lastError.includes("failed after") ||
+          lastError.includes("sedang sibuk") ||
+          lastError.includes("Kuota gratis") ||
+          lastError.includes("tidak merespons") ||
+          lastError.includes("Failed to fetch") ||
+          lastError.includes("NetworkError");
+        if (!isRetryable || attempt === maxCreateAttempts) {
+          setError(lastError);
+          return;
+        }
+      } finally {
+        setBusy(null);
+      }
     }
+    if (lastError) setError(lastError);
   }
 
   function updateScene(index: number, patch: Partial<EditableScene>) {
     setEditable((prev) => prev.map((scene, i) => (i === index ? { ...scene, ...patch } : scene)));
+  }
+
+  const [generatingImageIndex, setGeneratingImageIndex] = useState<number | null>(null);
+  const [downloadingImageIndex, setDownloadingImageIndex] = useState<number | null>(null);
+
+  async function handleSceneImageUpload(index: number, file: File | null) {
+    if (!file) return;
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/images", { method: "POST", body: form });
+      if (!response.ok) throw new Error("upload failed");
+      const data = (await response.json()) as { filename?: string };
+      if (data.filename) updateScene(index, { image: data.filename });
+    } catch {
+      setError("Unggah gambar gagal.");
+    }
+  }
+
+  async function handleDownloadSceneImage(index: number) {
+    if (!editable) return;
+    const scene = editable[index];
+    const imageQuery = [title, (scene.onScreenText as { headline?: string })?.headline, scene.narration?.slice(0, 120)]
+      .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+      .join(" ");
+    if (!imageQuery.trim()) {
+      setError("Isi judul atau narasi scene dulu.");
+      return;
+    }
+    setDownloadingImageIndex(index);
+    try {
+      const response = await fetch("/api/images/download", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: imageQuery }),
+      });
+      if (!response.ok) throw new Error("download failed");
+      const data = (await response.json()) as { filename?: string };
+      if (data.filename) updateScene(index, { image: data.filename });
+    } catch {
+      setError("Unduh gambar otomatis gagal. Coba lagi atau buat gambar AI.");
+    } finally {
+      setDownloadingImageIndex(null);
+    }
+  }
+
+  async function handleGenerateSceneImage(index: number) {
+    if (!editable) return;
+    const scene = editable[index];
+    const prompt = [title, (scene.onScreenText as { headline?: string })?.headline, scene.narration?.slice(0, 120)]
+      .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+      .join(". ");
+    if (!prompt.trim()) {
+      setError("Isi judul atau narasi scene dulu.");
+      return;
+    }
+    setGeneratingImageIndex(index);
+    try {
+      const response = await fetch("/api/images/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt }),
+      });
+      if (!response.ok) throw new Error("generate failed");
+      const data = (await response.json()) as { filename?: string };
+      if (data.filename) updateScene(index, { image: data.filename });
+    } catch {
+      setError("Buat gambar AI gagal. Coba lagi nanti.");
+    } finally {
+      setGeneratingImageIndex(null);
+    }
   }
 
   function changeSceneTemplate(index: number, templateId: string) {
@@ -659,6 +769,7 @@ export default function GerakKataApp() {
     setBusy("render");
     setError(null);
     setNotice(null);
+    setPollError(null);
     try {
       if (hadChanges) {
         const saved = await persistStoryboard();
@@ -687,6 +798,7 @@ export default function GerakKataApp() {
     setBusy("cancel");
     setError(null);
     setNotice(null);
+    setPollError(null);
     try {
       const data = await apiFetch<{ job: JobDto }>(`/api/jobs/${jobId}/cancel`, {
         method: "POST",
@@ -745,7 +857,7 @@ export default function GerakKataApp() {
     setError(null);
     setNotice(null);
     try {
-      const response = await fetch(`/api/projects/${active.id}/export`, { cache: "no-store" });
+      const response = await fetch(`/api/projects/${active.id}/export`, { cache: "no-store", headers: NGROK_HEADERS });
       if (!response.ok) {
         const data = (await response.json().catch(() => ({}))) as { error?: string };
         throw new Error(data.error ?? `Ekspor gagal (${response.status})`);
@@ -1590,6 +1702,59 @@ export default function GerakKataApp() {
                           </div>
                         </div>
 
+
+                        <div className="mt-3 rounded-lg border border-slate-700 bg-slate-950/60 p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-slate-300">Gambar scene (opsional)</span>
+                            {scene.image && (
+                              <button
+                                type="button"
+                                onClick={() => updateScene(index, { image: undefined })}
+                                disabled={editLocked}
+                                className="text-[11px] text-rose-300 hover:text-rose-200 disabled:opacity-40"
+                              >
+                                Hapus
+                              </button>
+                            )}
+                          </div>
+                          <div className="mt-2 flex items-center gap-3">
+                            {scene.image ? (
+                              <img
+                                src={`/api/images/${scene.image}`}
+                                alt="Gambar scene"
+                                className="h-16 w-16 rounded-md object-cover border border-slate-700"
+                              />
+                            ) : (
+                              <div className="flex h-16 w-16 items-center justify-center rounded-md border border-dashed border-slate-700 text-[10px] text-slate-500">
+                                Belum ada
+                              </div>
+                            )}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              disabled={editLocked}
+                              onChange={(e) => handleSceneImageUpload(index, e.target.files?.[0] ?? null)}
+                              className="text-xs text-slate-300 file:mr-2 file:rounded-md file:border-0 file:bg-slate-700 file:px-2 file:py-1 file:text-xs file:text-slate-100"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadSceneImage(index)}
+                              disabled={editLocked || downloadingImageIndex === index}
+                              className="rounded-md border border-emerald-500/60 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-40"
+                            >
+                              {downloadingImageIndex === index ? "Mengunduh..." : "Unduh otomatis"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleGenerateSceneImage(index)}
+                              disabled={editLocked || generatingImageIndex === index}
+                              className="rounded-md border border-sky-500/60 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/20 disabled:opacity-40"
+                            >
+                              {generatingImageIndex === index ? "Membuat..." : "Buat gambar AI"}
+                            </button>
+                          </div>
+                        </div>
+
                         <ScenePreview
                           sceneNumber={index + 1}
                           templateId={scene.templateId}
@@ -1597,6 +1762,9 @@ export default function GerakKataApp() {
                           visualParams={scene.visualParams}
                           theme={style}
                           aspectRatio={aspectRatio}
+                          title={title}
+                          narration={scene.narration}
+                          image={scene.image}
                         />
                       </div>
                     </div>
@@ -1715,6 +1883,11 @@ export default function GerakKataApp() {
                         style={{ width: `${activeJob.progress}%` }}
                       />
                     </div>
+                    {pollError && (
+                      <p className="mt-3 text-sm text-amber-300">
+                        Status terbaru belum bisa dimuat, mencoba lagi: {pollError}
+                      </p>
+                    )}
                     {activeJob.error && (
                       <p className="mt-3 text-sm text-rose-300">Error: {activeJob.error}</p>
                     )}

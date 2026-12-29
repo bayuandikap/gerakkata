@@ -95,6 +95,7 @@ export interface DbScene {
   templateId: string;
   visualParams: unknown;
   sfxCue: string;
+  image: string | null;
   durationMs: number | null;
   audioPath: string | null;
   wordTimings: unknown;
@@ -117,6 +118,7 @@ export function storyboardFromDb(project: DbProject, scenes: DbScene[]): Storybo
         onScreenText: scene.onScreenText,
         visualParams: scene.visualParams,
         sfxCue: scene.sfxCue,
+        image: scene.image ?? undefined,
       })),
   });
 }
@@ -161,6 +163,7 @@ export async function createProjectFromStoryboard(
           onScreenText: scene.onScreenText as object,
           visualParams: scene.visualParams as object,
           sfxCue: scene.sfxCue,
+          image: scene.image ?? null,
         },
       });
     }
@@ -218,6 +221,7 @@ export async function duplicateProject(projectId: string, db: PrismaClient = def
             onScreenText: scene.onScreenText as object,
             visualParams: scene.visualParams as object,
             sfxCue: scene.sfxCue,
+            image: scene.image ?? null,
           })),
         },
       },
@@ -269,6 +273,7 @@ export async function updateProjectStoryboard(
           onScreenText: scene.onScreenText as object,
           visualParams: { ...scene.visualParams, theme: nextStyle } as object,
           sfxCue: scene.sfxCue,
+          image: scene.image ?? null,
         },
       });
     }

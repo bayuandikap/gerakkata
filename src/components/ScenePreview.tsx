@@ -9,6 +9,9 @@ interface ScenePreviewProps {
   visualParams: Record<string, unknown>;
   theme: string;
   aspectRatio: string;
+  title?: string;
+  narration?: string;
+  image?: string;
 }
 
 /**
@@ -22,6 +25,9 @@ export default function ScenePreview({
   visualParams,
   theme,
   aspectRatio,
+  title,
+  narration,
+  image,
 }: ScenePreviewProps) {
   const [html, setHtml] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -29,11 +35,21 @@ export default function ScenePreview({
   const isLandscape = aspectRatio === "16:9";
   const width = isLandscape ? 320 : 216;
   const height = isLandscape ? 180 : 384;
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const imageSrc = image
+    ? `${origin}/api/images/${encodeURIComponent(image)}`
+    : (() => {
+        const imageQuery = [title, (onScreenText as { headline?: unknown })?.headline, narration?.slice(0, 80)]
+          .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+          .join(" ");
+        return imageQuery.trim() ? `${origin}/api/preview/image?q=${encodeURIComponent(imageQuery)}` : undefined;
+      })();
   const payload = JSON.stringify({
     templateId,
     onScreenText,
     visualParams: { ...visualParams, theme },
     aspectRatio,
+    imageSrc,
   });
 
   useEffect(() => {
@@ -44,7 +60,8 @@ export default function ScenePreview({
       try {
         const response = await fetch("/api/preview", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          // Skip the ngrok free-domain warning page on browser requests.
+          headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
           body: payload,
           signal: controller.signal,
         });

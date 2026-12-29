@@ -10,6 +10,7 @@ export interface ScenePreviewInput {
   onScreenText: unknown;
   visualParams: unknown;
   aspectRatio: unknown;
+  imageSrc?: unknown;
 }
 
 /**
@@ -29,6 +30,7 @@ export function buildScenePreviewHtml(input: ScenePreviewInput): string {
   // Preview at the exact CSS pixel size shown in the editor card (9:16 = 216x384, 16:9 = 320x180).
   const { width, height } =
     aspectRatio === "16:9" ? { width: 320, height: 180 } : { width: 216, height: 384 };
+  const imageSrc = typeof input.imageSrc === "string" && input.imageSrc.trim().length > 0 ? input.imageSrc.trim() : undefined;
   const html = renderSceneHtml({
     templateId: scene.templateId,
     themeId: scene.visualParams.theme,
@@ -37,6 +39,7 @@ export function buildScenePreviewHtml(input: ScenePreviewInput): string {
     durationSec: PREVIEW_DURATION_SEC,
     variables: sceneTemplateVariables(scene),
     gsapSrc: PREVIEW_GSAP_SRC,
+    imageSrc,
   });
   const loopScript = `<script>(function(){function start(){var tl=window.__timelines&&window.__timelines.main;if(!tl)return;tl.repeat(-1);tl.repeatDelay(1.4);tl.play(0);}if(document.readyState==="complete")start();else window.addEventListener("load",start);})();</script>`;
   return html.replace("</body>", `${loopScript}\n</body>`);

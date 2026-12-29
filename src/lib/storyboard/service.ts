@@ -147,14 +147,14 @@ export async function generateStoryboard(
     }
 
     const estimatedSec = estimateStoryboardDurationSec(storyboard);
-    const toleranceSec = request.durationSec * 0.1;
+    const toleranceSec = request.durationSec * 0.15;
     if (Math.abs(estimatedSec - request.durationSec) > toleranceSec) {
       const guidance = narrationGuidance(request.durationSec);
-      lastError = `Estimated narration duration is ${estimatedSec.toFixed(1)}s, target is ${request.durationSec}s (±10%)`;
+      lastError = `Estimated narration duration is ${estimatedSec.toFixed(1)}s, target is ${request.durationSec}s (±15%)`;
       feedback =
         `${lastError}. Rewrite the narration so each scene has about ${guidance.wordsMin}-${guidance.wordsMax} words ` +
-        `and use around ${guidance.target} scenes (${guidance.min}-${guidance.max}), keeping all on-screen text short. ` +
-        `Return the complete corrected JSON object again.`;
+        `(about ${request.durationSec * 2} words total) and use around ${guidance.target} scenes (${guidance.min}-${guidance.max}), ` +
+        `keeping all on-screen text short. Return the complete corrected JSON object again.`;
       continue;
     }
     return { storyboard, attempts: attempt };

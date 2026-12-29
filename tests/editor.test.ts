@@ -51,6 +51,7 @@ function projectFixture(): ProjectDto {
         templateId: "title-hook",
         visualParams: { theme: "clean", layout: "center" },
         sfxCue: "pop",
+        image: undefined,
         durationMs: null,
         wordTimings: null,
       },
@@ -62,6 +63,8 @@ function projectFixture(): ProjectDto {
         templateId: "quote",
         visualParams: { theme: "clean" },
         sfxCue: "none",
+        image: undefined,
+
         durationMs: null,
         wordTimings: null,
       },

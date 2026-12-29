@@ -11,7 +11,7 @@ import type { LLMGenerateOptions, LLMProvider } from "./provider";
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 /** Delays before retrying a busy (429) or overloaded (5xx) Gemini response. */
-const GEMINI_RETRY_DELAYS_MS = [700, 1500, 2500];
+const GEMINI_RETRY_DELAYS_MS = [1000, 2000, 4000, 6000];
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));

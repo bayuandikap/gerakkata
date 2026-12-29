@@ -10,6 +10,7 @@ import { getResolution, normalizeRenderQuality } from "../media/resolution";
 import { generateWordHighlightAss } from "../media/subtitles";
 import { buildSceneTimeline, buildWordTimeline, type WordTiming } from "../media/timing";
 import { renderComposition } from "../templates/render-html";
+import { fetchRelatedImage, resolveImagePath, writeFallbackImage } from "../media/images";
 import { renderStoryboardSceneHtml } from "../templates/scene-html";
 import { getStyle } from "../styles/registry";
 import { resolveMusicFileForStyle, resolveSfxFileForStyle } from "../styles/assets";
@@ -149,12 +150,36 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
       await assertJobRunning(jobId, db);
       const timing = timeline.scenes[i];
       const segmentPath = path.join(workDir, `scene-${i}.mp4`);
+      const sceneWorkDir = path.join(workDir, `scene-${i}`);
+      fs.mkdirSync(sceneWorkDir, { recursive: true });
+      const sceneImageDest = path.join(sceneWorkDir, "scene-image.jpg");
+      const uploadedImage = (storyboard.scenes[i] as { image?: string }).image;
+      let hasImage = false;
+      if (uploadedImage) {
+        const uploadedPath = resolveImagePath(uploadedImage);
+        if (fs.existsSync(uploadedPath)) {
+          fs.copyFileSync(uploadedPath, sceneImageDest);
+          hasImage = true;
+        }
+      }
+      if (!hasImage) {
+        const imageQuery = [
+          storyboard.title,
+          (storyboard.scenes[i].onScreenText as { headline?: string })?.headline,
+          storyboard.scenes[i].narration?.slice(0, 80),
+        ]
+          .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+          .join(" ");
+        hasImage = await fetchRelatedImage(imageQuery, sceneImageDest);
+        if (!hasImage) writeFallbackImage(sceneImageDest);
+      }
       renderComposition({
-        workingDir: path.join(workDir, `scene-${i}`),
+        workingDir: sceneWorkDir,
         html: renderStoryboardSceneHtml(storyboard.scenes[i], {
           width,
           height,
           durationSec: (timing.durationMs + 60) / 1000,
+          imageSrc: "scene-image.jpg",
         }),
         outputPath: segmentPath,
         width,
@@ -169,7 +194,7 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
         segments.push(gapPath);
       }
       const progress = 40 + Math.round((35 * (i + 1)) / storyboard.scenes.length);
-      await log("render_scenes", progress, `Animasi scene ${i + 1}/${storyboard.scenes.length} selesai.`);
+      await log("render_scenes", progress, `Animasi scene ${i + 1}/${storyboard.scenes.length} selesai (gambar dimuat).`);
     }
 
     await log(
