@@ -129,28 +129,35 @@ interface FormState {
   voice: string;
 }
 
-async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    ...init,
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
-  });
-  const text = await response.text();
-  let data = {} as {
+type ApiInit = RequestInit & { timeoutMs?: number };
+
+async function apiFetch<T>(url: string, init?: ApiInit): Promise<T> {
+  const { timeoutMs = 120_000, ...requestInit } = init ?? {};
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      cache: "no-store",
+      ...requestInit,
+      headers: { "Content-Type": "application/json", ...(requestInit.headers ?? {}) },
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (controller.signal.aborted) {
+      throw new Error("Server tidak merespons (waktu habis). Coba lagi.");
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+  }
+  const data = (await response.json().catch(() => ({}))) as {
     error?: string;
     issues?: string[];
   } & T;
-  try {
-    data = (text ? JSON.parse(text) : {}) as typeof data;
-  } catch {
-    // Non-JSON error pages come from a proxy or from an expired preview session.
-  }
   if (!response.ok) {
     const detail = data.issues?.length ? ` (${data.issues.join("; ")})` : "";
-    const fallback =
-      response.status === 401 || response.status === 403
-        ? `Akses ditolak (${response.status}). Muat ulang halaman ini, lalu coba lagi.`
-        : `Permintaan gagal (${response.status})`;
-    throw new Error(`${data.error ?? fallback}${detail}`);
+    throw new Error(`${data.error ?? `Permintaan gagal (${response.status})`}${detail}`);
   }
   return data;
 }
@@ -213,7 +220,6 @@ export default function GerakKataApp() {
   const [renderQuality, setRenderQuality] = useState<"test" | "full">("test");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [pollError, setPollError] = useState<string | null>(null);
   const [health, setHealth] = useState<{ queued: number; running: number } | null>(null);
   const dirty = isDraftDirty(active, title, editable, {
     musicVolume,
@@ -260,7 +266,6 @@ export default function GerakKataApp() {
     setSfxVolume(project.sfxVolume ?? DEFAULT_SFX_VOLUME);
     setError(null);
     setNotice(null);
-    setPollError(null);
   }, []);
 
   // Load data-only style cards (previews are pre-rendered static PNG files).
@@ -332,30 +337,38 @@ export default function GerakKataApp() {
     };
   }, []);
 
-  // Poll the active job while queued or running.
+  // Poll the active job while queued or running. Schedule the next poll only
+  // after the previous one settles so slow responses never pile up or race.
   const activeJob: JobDto | null = active?.latestJob ?? null;
   const activeJobId = activeJob?.id;
   const activeJobStatus = activeJob?.status;
   useEffect(() => {
     if (!activeJobId || (activeJobStatus !== "queued" && activeJobStatus !== "running")) return;
-    const timer = window.setInterval(async () => {
+    let alive = true;
+    let timer = 0;
+    async function poll() {
       try {
-        const data = await apiFetch<{ job: JobDto }>(`/api/jobs/${activeJobId}`);
-        setPollError(null);
+        const data = await apiFetch<{ job: JobDto }>(`/api/jobs/${activeJobId}`, { timeoutMs: 10_000 });
+        if (!alive) return;
         setActive((prev) => (prev ? withJob(prev, data.job) : prev));
         if (["done", "failed", "canceled"].includes(data.job.status)) {
-          window.clearInterval(timer);
           if (data.job.status === "done") setNotice("Video selesai dibuat. Selamat menonton!");
           if (data.job.status === "failed") setNotice(null);
           if (data.job.status === "canceled") setNotice("Render dibatalkan.");
           refreshProjects().catch(() => undefined);
+          return;
         }
       } catch (err) {
-        // Keep polling soft: one failed request must not look like a failed render.
-        setPollError((err as Error).message);
+        if (!alive) return;
+        setError((err as Error).message);
       }
-    }, 1500);
-    return () => window.clearInterval(timer);
+      if (alive) timer = window.setTimeout(poll, 1500);
+    }
+    timer = window.setTimeout(poll, 1500);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
   }, [activeJobId, activeJobStatus, refreshProjects]);
 
   async function playVoiceSample(voiceId: string, ratePercent: number, pitchHz: number) {
@@ -592,6 +605,7 @@ export default function GerakKataApp() {
     }
     const data = await apiFetch<{ project: ProjectDto }>(`/api/projects/${active.id}`, {
       method: "PUT",
+      timeoutMs: 20_000,
       body: JSON.stringify({
         title,
         scenes: buildScenePayload(editable, style),
@@ -645,7 +659,6 @@ export default function GerakKataApp() {
     setBusy("render");
     setError(null);
     setNotice(null);
-    setPollError(null);
     try {
       if (hadChanges) {
         const saved = await persistStoryboard();
@@ -653,6 +666,7 @@ export default function GerakKataApp() {
       }
       const data = await apiFetch<{ job: JobDto }>(`/api/projects/${active.id}/render`, {
         method: "POST",
+        timeoutMs: 20_000,
         body: JSON.stringify({ quality: renderQuality }),
       });
       setActive((prev) => (prev ? withJob(prev, data.job) : prev));
@@ -673,9 +687,11 @@ export default function GerakKataApp() {
     setBusy("cancel");
     setError(null);
     setNotice(null);
-    setPollError(null);
     try {
-      const data = await apiFetch<{ job: JobDto }>(`/api/jobs/${jobId}/cancel`, { method: "POST" });
+      const data = await apiFetch<{ job: JobDto }>(`/api/jobs/${jobId}/cancel`, {
+        method: "POST",
+        timeoutMs: 15_000,
+      });
       setActive((prev) => (prev ? withJob(prev, data.job) : prev));
       setNotice("Render dibatalkan. Kamu bisa menyunting dan merender ulang.");
       refreshProjects().catch(() => undefined);
@@ -1621,10 +1637,42 @@ export default function GerakKataApp() {
                       disabled={isBusy || renderActive}
                       className="rounded-lg bg-emerald-400 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-300 disabled:opacity-50"
                     >
-                      {busy === "render" ? "Memasukkan antrean..." : "Render video"}
+                      {busy === "render"
+                        ? "Memasukkan antrean..."
+                        : activeJob?.status === "queued"
+                          ? "Menunggu antrean..."
+                          : activeJob?.status === "running"
+                            ? "Sedang dirender..."
+                            : "Render video"}
                     </button>
                   </div>
                 </div>
+
+                {error && (
+                  <div
+                    role="alert"
+                    className="mt-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
+                  >
+                    {error}
+                  </div>
+                )}
+                {notice && (
+                  <div
+                    role="status"
+                    className="mt-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200"
+                  >
+                    {notice}
+                  </div>
+                )}
+
+                {activeJob?.status === "queued" && (
+                  <p className="mt-3 text-xs text-amber-200/90">
+                    Render masih menunggu di antrean.
+                    {health && health.running === 0
+                      ? " Pastikan worker berjalan (npm run worker) atau batalkan render."
+                      : " Worker akan segera mengambil tugas ini."}
+                  </p>
+                )}
 
                 {renderQuality === "full" && (
                   <p className="mt-3 text-xs text-amber-200/80">
@@ -1667,11 +1715,6 @@ export default function GerakKataApp() {
                         style={{ width: `${activeJob.progress}%` }}
                       />
                     </div>
-                    {pollError && (
-                      <p className="mt-3 text-sm text-amber-300">
-                        Status terbaru belum bisa dimuat, mencoba lagi: {pollError}
-                      </p>
-                    )}
                     {activeJob.error && (
                       <p className="mt-3 text-sm text-rose-300">Error: {activeJob.error}</p>
                     )}
