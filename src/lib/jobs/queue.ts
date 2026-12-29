@@ -188,6 +188,40 @@ export async function failStaleRunningJobs(staleAfterMs = 10 * 60 * 1000, db: Db
   return stale.length;
 }
 
+/**
+ * Fail `queued` jobs that no worker picked up within the timeout while the
+ * queue is otherwise idle. This prevents a stopped worker from leaving the
+ * Render button disabled forever. Queued jobs waiting behind an active running
+ * job are left alone because the worker is clearly alive.
+ */
+export async function failStaleQueuedJobs(staleAfterMs = 2 * 60 * 1000, db: Db = defaultPrisma) {
+  const running = await db.renderJob.count({ where: { status: "running" } });
+  if (running > 0) return 0;
+  const cutoff = new Date(Date.now() - staleAfterMs);
+  const stale = await db.renderJob.findMany({
+    where: { status: "queued", createdAt: { lt: cutoff } },
+    select: { id: true },
+  });
+  for (const job of stale) {
+    await failJob(
+      job.id,
+      "Antrean tidak diproses worker; jalankan npm run worker lalu render ulang.",
+      db,
+    );
+  }
+  return stale.length;
+}
+
+/**
+ * Safety net used by the web app's health poll (and available to the worker) so
+ * abandoned jobs never block the UI indefinitely, even when no worker is alive.
+ */
+export async function recoverStaleJobs(db: Db = defaultPrisma) {
+  const running = await failStaleRunningJobs(undefined, db);
+  const queued = await failStaleQueuedJobs(undefined, db);
+  return { running, queued };
+}
+
 export async function getJob(jobId: string, db: Db = defaultPrisma) {
   return db.renderJob.findUnique({ where: { id: jobId } });
 }

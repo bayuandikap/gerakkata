@@ -6,8 +6,10 @@ import {
   completeJob,
   enqueueRenderJob,
   failJob,
+  failStaleQueuedJobs,
   failStaleRunningJobs,
   JobCanceledError,
+  recoverStaleJobs,
   resetStaleJobs,
   updateJobProgress,
 } from "../src/lib/jobs/queue";
@@ -126,6 +128,53 @@ describe("SQLite render job queue", () => {
     const failed = await db.renderJob.findUniqueOrThrow({ where: { id: job.id } });
     expect(failed.status).toBe("failed");
     expect(failed.error).toContain("berhenti tanpa progres");
+  });
+
+  it("fails abandoned queued jobs when no worker is running, but keeps fresh or waiting ones", async () => {
+    const busyProject = await createProject("Sedang dirender");
+    const runningJob = await enqueueRenderJob(busyProject.id, {}, db);
+    await claimNextJob(db);
+
+    const waitingProject = await createProject("Menunggu");
+    const waiting = await enqueueRenderJob(waitingProject.id, {}, db);
+    await db.renderJob.update({
+      where: { id: waiting.id },
+      data: { createdAt: new Date(Date.now() - 3 * 60 * 1000) },
+    });
+    // While another job is running, queued work is waiting (not abandoned).
+    expect(await failStaleQueuedJobs(2 * 60 * 1000, db)).toBe(0);
+    expect((await db.renderJob.findUniqueOrThrow({ where: { id: waiting.id } })).status).toBe("queued");
+
+    // Once the queue is idle, old queued jobs fail while fresh queued jobs stay.
+    await cancelJob(runningJob.id, db);
+    const freshProject = await createProject("Baru");
+    const fresh = await enqueueRenderJob(freshProject.id, {}, db);
+    expect(await failStaleQueuedJobs(2 * 60 * 1000, db)).toBe(1);
+    const failed = await db.renderJob.findUniqueOrThrow({ where: { id: waiting.id } });
+    expect(failed.status).toBe("failed");
+    expect(failed.error).toContain("worker");
+    expect((await db.project.findUniqueOrThrow({ where: { id: waitingProject.id } })).status).toBe("failed");
+    expect((await db.renderJob.findUniqueOrThrow({ where: { id: fresh.id } })).status).toBe("queued");
+  });
+
+  it("recovers both stale running and stale queued jobs", async () => {
+    const runningProject = await createProject("Running macet");
+    const runningJob = await enqueueRenderJob(runningProject.id, {}, db);
+    await claimNextJob(db);
+    await db.renderJob.update({
+      where: { id: runningJob.id },
+      data: { updatedAt: new Date(Date.now() - 11 * 60 * 1000) },
+    });
+    const queuedProject = await createProject("Queued macet");
+    const queuedJob = await enqueueRenderJob(queuedProject.id, {}, db);
+    await db.renderJob.update({
+      where: { id: queuedJob.id },
+      data: { createdAt: new Date(Date.now() - 3 * 60 * 1000) },
+    });
+    const result = await recoverStaleJobs(db);
+    expect(result).toEqual({ running: 1, queued: 1 });
+    expect((await db.renderJob.findUniqueOrThrow({ where: { id: runningJob.id } })).status).toBe("failed");
+    expect((await db.renderJob.findUniqueOrThrow({ where: { id: queuedJob.id } })).status).toBe("failed");
   });
 
   it("cancels a queued job immediately and removes it from the queue", async () => {
