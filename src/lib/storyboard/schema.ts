@@ -7,7 +7,7 @@ export type { Tone };
 
 export const SfxCueSchema = z.enum(["none", "pop", "whoosh", "ding", "impact", "transition"]);
 
-export const SCENE_IMAGE_SOURCES = ["openverse", "wikimedia"] as const;
+export const SCENE_IMAGE_SOURCES = ["openverse", "wikimedia", "upload", "generated"] as const;
 export const SceneImageSourceSchema = z.enum(SCENE_IMAGE_SOURCES);
 
 const HttpUrlSchema = z

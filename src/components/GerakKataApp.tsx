@@ -636,6 +636,85 @@ export default function GerakKataApp() {
     updateScene(index, { image: undefined });
   }
 
+  async function handleUploadSceneImage(index: number, file: File) {
+    const scene = editable[index];
+    if (!scene) return;
+    setImageBusyKey(scene.key);
+    setError(null);
+    setNotice(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/images", { method: "POST", body: form });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error((data as { error?: string }).error || "Unggah gambar gagal.");
+      }
+      const filename = (data as { filename?: string }).filename;
+      if (!filename) throw new Error("Unggah gambar gagal.");
+      const query = (scene.image?.query ?? "").trim() || "uploaded image";
+      setEditable((prev) =>
+        prev.map((item, i) =>
+          i === index
+            ? {
+                ...item,
+                image: {
+                  query,
+                  alt: file.name,
+                  fileName: filename,
+                  source: "upload",
+                },
+              }
+            : item,
+        ),
+      );
+      setNotice(`Gambar diunggah untuk scene ${index + 1} dan pratinjau diperbarui.`);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setImageBusyKey(null);
+    }
+  }
+
+  async function handleGenerateSceneImage(index: number) {
+    const scene = editable[index];
+    if (!scene) return;
+    const query = (scene.image?.query ?? "").trim();
+    const prompt = (query || scene.narration || "scene image").trim().slice(0, 300);
+    setImageBusyKey(scene.key);
+    setError(null);
+    setNotice(null);
+    try {
+      const data = await apiFetch<{ filename: string }>("/api/images/generate", {
+        method: "POST",
+        timeoutMs: 90_000,
+        body: JSON.stringify({ prompt }),
+      });
+      if (!data.filename) throw new Error("Buat gambar gagal.");
+      const nextQuery = (query || prompt).trim().slice(0, 100) || "scene image";
+      setEditable((prev) =>
+        prev.map((item, i) =>
+          i === index
+            ? {
+                ...item,
+                image: {
+                  query: nextQuery,
+                  alt: nextQuery,
+                  fileName: data.filename,
+                  source: "generated",
+                },
+              }
+            : item,
+        ),
+      );
+      setNotice(`Gambar dibuat untuk scene ${index + 1} dan pratinjau diperbarui.`);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setImageBusyKey(null);
+    }
+  }
+
   function updateSceneListItem(index: number, key: string, itemIndex: number, value: string) {
     setEditable((prev) =>
       prev.map((scene, i) => {
@@ -1691,6 +1770,28 @@ export default function GerakKataApp() {
                               >
                                 {imageBusyKey === scene.key ? "Mencari..." : "Cari gambar"}
                               </button>
+                              <label className="flex-none cursor-pointer rounded-lg border border-slate-600 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-sky-400 disabled:opacity-40">
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  className="hidden"
+                                  disabled={editLocked || imageBusyKey !== null}
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) void handleUploadSceneImage(index, file);
+                                    e.target.value = "";
+                                  }}
+                                />
+                                Unggah
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => void handleGenerateSceneImage(index)}
+                                disabled={editLocked || imageBusyKey !== null}
+                                className="flex-none rounded-lg border border-violet-500/40 px-3 py-1.5 text-xs font-semibold text-violet-300 hover:border-violet-400 disabled:opacity-40"
+                              >
+                                {imageBusyKey === scene.key ? "Memproses..." : "Buat gambar"}
+                              </button>
                             </div>
                             {imageSearch?.sceneKey === scene.key && (
                               <div className="mt-3 rounded-lg border border-sky-500/30 bg-slate-950/60 p-2.5">
@@ -1772,7 +1873,11 @@ export default function GerakKataApp() {
                                   <p className="mt-0.5 text-[10px] text-slate-500">
                                     {scene.image.source === "wikimedia"
                                       ? "Wikimedia Commons"
-                                      : "Openverse"}
+                                      : scene.image.source === "upload"
+                                        ? "Unggahan"
+                                        : scene.image.source === "generated"
+                                          ? "Gambar buatan"
+                                          : "Openverse"}
                                     {scene.image.author ? ` · ${scene.image.author}` : ""}
                                     {scene.image.license ? ` · ${scene.image.license}` : ""}
                                   </p>
@@ -2108,7 +2213,13 @@ export default function GerakKataApp() {
                   {imageLightbox.image.alt ?? imageLightbox.image.query}
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-400">
-                  {imageLightbox.image.source === "wikimedia" ? "Wikimedia Commons" : "Openverse"}
+                  {imageLightbox.image.source === "wikimedia"
+                    ? "Wikimedia Commons"
+                    : imageLightbox.image.source === "upload"
+                      ? "Unggahan"
+                      : imageLightbox.image.source === "generated"
+                        ? "Gambar buatan"
+                        : "Openverse"}
                   {imageLightbox.image.author ? ` · ${imageLightbox.image.author}` : ""}
                   {imageLightbox.image.license ? ` · ${imageLightbox.image.license}` : ""}
                 </p>
