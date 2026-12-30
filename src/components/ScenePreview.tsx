@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { SceneImageDto } from "../lib/api/types";
 
 interface ScenePreviewProps {
   sceneNumber: number;
@@ -9,9 +10,7 @@ interface ScenePreviewProps {
   visualParams: Record<string, unknown>;
   theme: string;
   aspectRatio: string;
-  title?: string;
-  narration?: string;
-  image?: string;
+  image?: SceneImageDto | null;
 }
 
 /**
@@ -25,8 +24,6 @@ export default function ScenePreview({
   visualParams,
   theme,
   aspectRatio,
-  title,
-  narration,
   image,
 }: ScenePreviewProps) {
   const [html, setHtml] = useState("");
@@ -35,21 +32,12 @@ export default function ScenePreview({
   const isLandscape = aspectRatio === "16:9";
   const width = isLandscape ? 320 : 216;
   const height = isLandscape ? 180 : 384;
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const imageSrc = image
-    ? `${origin}/api/images/${encodeURIComponent(image)}`
-    : (() => {
-        const imageQuery = [title, (onScreenText as { headline?: unknown })?.headline, narration?.slice(0, 80)]
-          .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
-          .join(" ");
-        return imageQuery.trim() ? `${origin}/api/preview/image?q=${encodeURIComponent(imageQuery)}` : undefined;
-      })();
   const payload = JSON.stringify({
     templateId,
     onScreenText,
     visualParams: { ...visualParams, theme },
     aspectRatio,
-    imageSrc,
+    image: image ?? null,
   });
 
   useEffect(() => {
@@ -60,8 +48,7 @@ export default function ScenePreview({
       try {
         const response = await fetch("/api/preview", {
           method: "POST",
-          // Skip the ngrok free-domain warning page on browser requests.
-          headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
+          headers: { "Content-Type": "application/json" },
           body: payload,
           signal: controller.signal,
         });
@@ -70,7 +57,10 @@ export default function ScenePreview({
           setError("Isian scene belum valid. Lengkapi kolom wajib dan periksa batas karakternya.");
           return;
         }
-        const nextHtml = await response.text();
+        const nextHtml = (await response.text()).replaceAll(
+          'src="/api/images/',
+          `src="${window.location.origin}/api/images/`,
+        );
         if (!alive) return;
         setError(null);
         setHtml(nextHtml);

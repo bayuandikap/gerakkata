@@ -27,6 +27,7 @@ import {
   type Storyboard,
 } from "../src/lib/storyboard/schema";
 import { generateStoryboard } from "../src/lib/storyboard/service";
+import { enrichStoryboardImages } from "../src/lib/images/resolve";
 import { DEFAULT_VOICE, VOICE_IDS, isKnownVoice } from "../src/lib/tts/voices";
 
 interface CliArgs {
@@ -101,7 +102,8 @@ async function main(): Promise<void> {
       },
       { provider: getLLMProvider(), maxAttempts: 3 },
     );
-    storyboard = generated.storyboard;
+    console.log(`[M5] Mencari gambar topik gratis untuk ${generated.storyboard.scenes.length} scene...`);
+    storyboard = await enrichStoryboardImages(generated.storyboard);
     console.log(`[M5] Valid storyboard in ${generated.attempts} attempt(s): ${storyboard.scenes.length} scenes`);
   }
 

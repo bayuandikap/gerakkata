@@ -1,3 +1,4 @@
+import { imagePublicUrl, storedImageExists } from "../images/storage";
 import { AspectRatioSchema, SceneSchema } from "../storyboard/schema";
 import { renderSceneHtml } from "./render-html";
 import { sceneTemplateVariables } from "./scene-html";
@@ -10,7 +11,7 @@ export interface ScenePreviewInput {
   onScreenText: unknown;
   visualParams: unknown;
   aspectRatio: unknown;
-  imageSrc?: unknown;
+  image?: unknown;
 }
 
 /**
@@ -26,20 +27,21 @@ export function buildScenePreviewHtml(input: ScenePreviewInput): string {
     onScreenText: input.onScreenText,
     visualParams: input.visualParams,
     sfxCue: "none",
+    ...(input.image !== undefined && input.image !== null ? { image: input.image } : {}),
   });
   // Preview at the exact CSS pixel size shown in the editor card (9:16 = 216x384, 16:9 = 320x180).
   const { width, height } =
     aspectRatio === "16:9" ? { width: 320, height: 180 } : { width: 216, height: 384 };
-  const imageSrc = typeof input.imageSrc === "string" && input.imageSrc.trim().length > 0 ? input.imageSrc.trim() : undefined;
+  const fileName = scene.image?.fileName;
+  const imageSrc = fileName && storedImageExists(fileName) ? imagePublicUrl(fileName) : undefined;
   const html = renderSceneHtml({
     templateId: scene.templateId,
     themeId: scene.visualParams.theme,
     width,
     height,
     durationSec: PREVIEW_DURATION_SEC,
-    variables: sceneTemplateVariables(scene),
+    variables: sceneTemplateVariables(scene, { imageSrc: imageSrc ?? "" }),
     gsapSrc: PREVIEW_GSAP_SRC,
-    imageSrc,
   });
   const loopScript = `<script>(function(){function start(){var tl=window.__timelines&&window.__timelines.main;if(!tl)return;tl.repeat(-1);tl.repeatDelay(1.4);tl.play(0);}if(document.readyState==="complete")start();else window.addEventListener("load",start);})();</script>`;
   return html.replace("</body>", `${loopScript}\n</body>`);

@@ -156,6 +156,8 @@ export function renderSceneHtml(options: RenderSceneHtmlOptions): string {
     GSAP_SRC: options.gsapSrc ?? "./gsap.min.js",
     HEADLINE: escapeHtml(options.headline ?? ""),
     SUBHEADLINE: escapeHtml(options.subheadline ?? ""),
+    IMAGE_HTML: "",
+    IMAGE_CLASS: "",
     ...(options.variables ?? {}),
   };
 

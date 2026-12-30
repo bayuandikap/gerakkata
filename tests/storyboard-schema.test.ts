@@ -128,6 +128,39 @@ describe("StoryboardSchema", () => {
       SceneSchema.safeParse({ ...board.scenes[0], narration: "hai" }).success,
     ).toBe(false);
   });
+
+  it("accepts optional topic image metadata and rejects unsafe image fields", () => {
+    const scene = validStoryboard().scenes[0];
+    const valid = {
+      ...scene,
+      image: {
+        query: "coffee beans brewing",
+        alt: "Coffee cup",
+        fileName: `${"a".repeat(24)}.jpg`,
+        source: "openverse",
+        sourceUrl: "https://www.flickr.com/photos/example/123",
+        author: "Etenil",
+        license: "CC BY-SA 2.0",
+      },
+    };
+    expect(SceneSchema.safeParse(valid).success).toBe(true);
+    expect(SceneSchema.safeParse({ ...scene, image: { query: "   " } }).success).toBe(false);
+    expect(
+      SceneSchema.safeParse({ ...scene, image: { query: "coffee", fileName: "../secret.jpg" } }).success,
+    ).toBe(false);
+    expect(
+      SceneSchema.safeParse({
+        ...scene,
+        image: { query: "coffee", sourceUrl: "javascript:alert(1)" },
+      }).success,
+    ).toBe(false);
+    expect(
+      SceneSchema.safeParse({ ...scene, image: { query: "coffee", source: "paid-api" } }).success,
+    ).toBe(false);
+    expect(
+      SceneSchema.safeParse({ ...scene, image: { query: "coffee", html: "<img>" } }).success,
+    ).toBe(false);
+  });
 });
 
 describe("normalizeLanguage", () => {
@@ -222,6 +255,24 @@ describe("generateStoryboard retry", () => {
     expect(result.attempts).toBe(2);
     expect(calls[1]).toContain("Estimated narration duration");
     expect(calls[1]).toContain("15-19 words");
+  });
+
+  it("returns the closest valid storyboard with a duration warning after retries", async () => {
+    const short = validStoryboard();
+    for (const scene of short.scenes) {
+      scene.narration = scene.narration.split(" ").slice(0, 6).join(" ");
+    }
+    const { provider, calls } = stubProvider([
+      JSON.stringify(short),
+      JSON.stringify(short),
+      JSON.stringify(short),
+    ]);
+    const result = await generateStoryboard(REQUEST, { provider, maxAttempts: 3 });
+    expect(calls).toHaveLength(3);
+    expect(result.attempts).toBe(3);
+    expect(result.storyboard.scenes).toHaveLength(7);
+    expect(result.durationWarning?.targetSec).toBe(60);
+    expect(result.durationWarning?.estimatedSec).toBeGreaterThan(0);
   });
 
   it("aligns top-level metadata with request settings", async () => {

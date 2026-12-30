@@ -2,231 +2,441 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PrismaClient } from "../generated/prisma/client";
+import { GET as getImage } from "../src/app/api/images/[name]/route";
+import { POST as searchImage } from "../src/app/api/images/search/route";
 import {
-  MAX_IMAGE_UPLOAD_BYTES,
-  ImageUploadError,
-  deleteStoredImage,
-  detectImageFormat,
-  fetchRelatedImage,
-  resolveImagePath,
-  saveUploadedImage,
-} from "../src/lib/media/images";
-import { POST as uploadImageRoute } from "../src/app/api/images/route";
+  buildOpenverseUrl,
+  buildWikimediaUrl,
+  enrichScenesWithImages,
+  parseOpenverseResponse,
+  parseWikimediaResponse,
+  resolveSceneImage,
+  resolveSceneImageCandidates,
+} from "../src/lib/images/resolve";
 import {
-  DELETE as deleteImageRoute,
-  GET as getImageRoute,
-} from "../src/app/api/images/[filename]/route";
+  copySceneImageToWorkingDir,
+  getImagesDir,
+  imageFileNameFrom,
+  isValidImageFileName,
+  removeUnreferencedImageFiles,
+  resolveStoredImagePath,
+} from "../src/lib/images/storage";
+import { createProjectFromStoryboard } from "../src/lib/storyboard/project";
+import type { Scene, Storyboard } from "../src/lib/storyboard/schema";
+import { createTestDb, type TestDb } from "./helpers/test-db";
 
-let destPath: string;
-let originalGeminiKey: string | undefined;
+const JPEG_BYTES = Buffer.concat([
+  Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+  Buffer.alloc(700, 0x11),
+]);
+
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function imageResponse(bytes = JPEG_BYTES, contentType = "image/jpeg"): Response {
+  return new Response(bytes, { status: 200, headers: { "Content-Type": contentType } });
+}
+
+function openverseCandidate(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    title: "Cup of coffee",
+    url: "https://live.staticflickr.com/4070/coffee_b.jpg",
+    foreign_landing_url: "https://www.flickr.com/photos/example/123",
+    creator: "Etenil",
+    license: "by-sa",
+    license_version: "2.0",
+    width: 1024,
+    height: 768,
+    filetype: "image/jpeg",
+    ...overrides,
+  };
+}
+
+function wikimediaPayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    query: {
+      pages: {
+        "1": {
+          index: 1,
+          title: "File:Coffee cup.jpg",
+          imageinfo: [
+            {
+              url: "https://upload.wikimedia.org/wikipedia/commons/c/coffee.jpg",
+              thumburl: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/coffee.jpg/1280px-coffee.jpg",
+              descriptionurl: "https://commons.wikimedia.org/wiki/File:Coffee_cup.jpg",
+              mime: "image/jpeg",
+              thumbwidth: 1280,
+              thumbheight: 960,
+              extmetadata: {
+                ImageDescription: { value: "A <b>fresh</b> cup of coffee" },
+                Artist: { value: '<a href="/wiki/User:Alice">Alice</a>' },
+                LicenseShortName: { value: "CC BY-SA 4.0" },
+              },
+              ...overrides,
+            },
+          ],
+        },
+      },
+    },
+  };
+}
+
+function sceneWithText(): Scene {
+  return {
+    id: "scene-1",
+    templateId: "title-hook",
+    narration: "Secangkir kopi rumahan bisa membuat pagi terasa lebih hangat.",
+    onScreenText: { headline: "Kopi rumahan", subheadline: "Mudah dibuat" },
+    visualParams: { theme: "clean", layout: "center" },
+    sfxCue: "pop",
+  } as Scene;
+}
+
+let tempDir: string;
 
 beforeEach(() => {
-  destPath = path.join(os.tmpdir(), `gerakkata-img-${Date.now()}-${Math.random()}.jpg`);
-  originalGeminiKey = process.env.GEMINI_API_KEY;
-  delete process.env.GEMINI_API_KEY;
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "gerakkata-images-"));
 });
 
 afterEach(() => {
+  fs.rmSync(tempDir, { recursive: true, force: true });
+  delete process.env.GERAKKATA_IMAGES_DIR;
   vi.unstubAllGlobals();
-  if (originalGeminiKey === undefined) delete process.env.GEMINI_API_KEY;
-  else process.env.GEMINI_API_KEY = originalGeminiKey;
-  fs.rmSync(destPath, { force: true });
 });
 
-const OPENVERSE_OK = {
-  results: [
-    {
-      title: "a cat sitting on a mat",
-      url: "https://example.com/cat.jpg",
-      width: 800,
-      height: 600,
-      mime_type: "image/jpeg",
-    },
-  ],
-};
+describe("image search URL and response parsing", () => {
+  it("builds free provider search URLs without API keys", () => {
+    const openverse = new URL(buildOpenverseUrl("coffee beans"));
+    expect(openverse.searchParams.get("q")).toBe("coffee beans");
+    expect(openverse.searchParams.get("license_type")).toBe("commercial");
+    expect(openverse.toString()).not.toContain("key=");
 
-const WIKIMEDIA_OK = {
-  query: {
-    pages: {
-      "1": {
-        title: "File:Cat.jpg",
-        imageinfo: [
-          {
-            url: "https://upload.wikimedia.org/wikipedia/commons/Cat.jpg",
-            mime: "image/jpeg",
-            width: 800,
-            height: 600,
-          },
-        ],
-      },
-    },
-  },
-};
-
-describe("fetchRelatedImage", () => {
-  it("saves an image on Openverse success", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("api.openverse.org")) {
-        return new Response(JSON.stringify(OPENVERSE_OK), { status: 200 });
-      }
-      return new Response(new Uint8Array(2048), { status: 200 });
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    const result = await fetchRelatedImage("cat", destPath);
-
-    expect(result).toBe(true);
-    expect(fs.existsSync(destPath)).toBe(true);
-    expect(fs.statSync(destPath).size).toBeGreaterThanOrEqual(1024);
+    const wikimedia = new URL(buildWikimediaUrl("coffee beans"));
+    expect(wikimedia.searchParams.get("gsrsearch")).toContain("coffee beans");
+    expect(wikimedia.searchParams.get("gsrnamespace")).toBe("6");
+    expect(wikimedia.toString()).not.toContain("key=");
   });
 
-  it("returns false when both sources have no results", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("api.openverse.org")) {
-        return new Response(JSON.stringify({ results: [] }), { status: 200 });
-      }
-      if (url.includes("commons.wikimedia.org")) {
-        return new Response(JSON.stringify({ query: { pages: {} } }), { status: 200 });
-      }
-      return new Response(new Uint8Array(2048), { status: 200 });
+  it("keeps only commercial-friendly Openverse candidates", () => {
+    const candidates = parseOpenverseResponse({
+      results: [
+        openverseCandidate(),
+        openverseCandidate({ license: "by-nc", url: "https://example.com/nc.jpg" }),
+        openverseCandidate({ license: "cc0", url: "https://example.com/zero.jpg", width: 100, height: 80 }),
+        openverseCandidate({ url: "https://example.com/vector.svg", filetype: "image/svg+xml" }),
+      ],
     });
-    vi.stubGlobal("fetch", fetchMock);
-
-    const result = await fetchRelatedImage("cat", destPath);
-
-    expect(result).toBe(false);
-    expect(fs.existsSync(destPath)).toBe(false);
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0].provider).toBe("openverse");
+    expect(candidates[0].license).toBe("CC BY-SA 2.0");
+    expect(candidates[0].author).toBe("Etenil");
   });
 
-  it("falls back to Wikimedia when Openverse has no usable candidates", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("api.openverse.org")) {
-        return new Response(JSON.stringify({ results: [] }), { status: 200 });
-      }
-      if (url.includes("commons.wikimedia.org")) {
-        return new Response(JSON.stringify(WIKIMEDIA_OK), { status: 200 });
-      }
-      return new Response(new Uint8Array(2048), { status: 200 });
+  it("parses Wikimedia Commons images with attribution and strips HTML metadata", () => {
+    const candidates = parseWikimediaResponse(wikimediaPayload());
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]).toMatchObject({
+      provider: "wikimedia",
+      imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/coffee.jpg/1280px-coffee.jpg",
+      sourceUrl: "https://commons.wikimedia.org/wiki/File:Coffee_cup.jpg",
+      alt: "A fresh cup of coffee",
+      author: "Alice",
+      license: "CC BY-SA 4.0",
     });
-    vi.stubGlobal("fetch", fetchMock);
-
-    const result = await fetchRelatedImage("cat", destPath);
-
-    expect(result).toBe(true);
-    expect(fs.existsSync(destPath)).toBe(true);
+    expect(parseWikimediaResponse({ error: { code: "busy" } })).toEqual([]);
   });
 });
 
+describe("topic image resolution", () => {
+  it("downloads an Openverse image locally with validated metadata and magic bytes", async () => {
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.startsWith("https://api.openverse.org/")) {
+        return jsonResponse({ results: [openverseCandidate()] });
+      }
+      if (url === "https://live.staticflickr.com/4070/coffee_b.jpg") {
+        return imageResponse();
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
 
-describe("scene image upload helpers", () => {
-  let imageDir: string;
-  let originalImageDir: string | undefined;
+    const image = await resolveSceneImage("coffee beans", { fetchImpl, imagesDir: tempDir });
+    expect(image.fileName).toMatch(/^[a-f0-9]{24}\.jpg$/);
+    expect(image.source).toBe("openverse");
+    expect(image.sourceUrl).toBe("https://www.flickr.com/photos/example/123");
+    expect(image.alt).toBe("Cup of coffee");
+    expect(image.license).toBe("CC BY-SA 2.0");
+    const storedPath = resolveStoredImagePath(image.fileName!, tempDir);
+    expect(storedPath).toBeTruthy();
+    expect(fs.statSync(storedPath!).size).toBe(JPEG_BYTES.length);
+    expect(isValidImageFileName(image.fileName)).toBe(true);
+  });
+
+  it("falls back to Wikimedia when Openverse returns no results", async () => {
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.startsWith("https://api.openverse.org/")) return jsonResponse({ results: [] });
+      if (url.startsWith("https://commons.wikimedia.org/w/api.php")) {
+        return jsonResponse(wikimediaPayload());
+      }
+      if (url.includes("upload.wikimedia.org")) return imageResponse();
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const image = await resolveSceneImage("coffee cup", { fetchImpl, imagesDir: tempDir });
+    expect(image.fileName).toMatch(/^[a-f0-9]{24}\.jpg$/);
+    expect(image.source).toBe("wikimedia");
+    expect(image.author).toBe("Alice");
+    expect(image.license).toBe("CC BY-SA 4.0");
+  });
+
+  it("keeps the search query when providers return non-image content or fail", async () => {
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.startsWith("https://api.openverse.org/")) {
+        return jsonResponse({ results: [openverseCandidate()] });
+      }
+      if (url.includes("flickr")) {
+        return imageResponse(Buffer.from("<html>not an image</html>".repeat(40)), "text/html");
+      }
+      return jsonResponse({ error: { code: "busy" } });
+    }) as unknown as typeof fetch;
+
+    const image = await resolveSceneImage("coffee beans", { fetchImpl, imagesDir: tempDir });
+    expect(image).toEqual({ query: "coffee beans" });
+    expect(fs.readdirSync(tempDir)).toEqual([]);
+  });
+
+  it("downloads several previewable candidates for one query", async () => {
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.startsWith("https://api.openverse.org/")) {
+        return jsonResponse({
+          results: [
+            openverseCandidate(),
+            openverseCandidate({
+              title: "Coffee beans",
+              url: "https://live.staticflickr.com/4070/coffee_beans.jpg",
+              foreign_landing_url: "https://www.flickr.com/photos/example/456",
+              creator: "Bob",
+              license: "by",
+              width: 800,
+              height: 600,
+            }),
+            openverseCandidate({ width: 100, height: 100, url: "https://example.com/tiny.jpg" }),
+          ],
+        });
+      }
+      if (url.includes("upload.wikimedia.org")) return jsonResponse(wikimediaPayload());
+      if (url.includes("commons.wikimedia.org/w/api.php")) return jsonResponse({ query: { pages: {} } });
+      if (url.includes("staticflickr.com")) return imageResponse();
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const candidates = await resolveSceneImageCandidates("coffee", {
+      fetchImpl,
+      imagesDir: tempDir,
+      maxCandidates: 3,
+    });
+    expect(candidates).toHaveLength(2);
+    expect(candidates[0]?.alt).toBe("Cup of coffee");
+    expect(candidates[1]?.alt).toBe("Coffee beans");
+    expect(candidates[0]?.fileName).not.toBe(candidates[1]?.fileName);
+    for (const candidate of candidates) {
+      expect(isValidImageFileName(candidate.fileName)).toBe(true);
+      expect(fs.existsSync(resolveStoredImagePath(candidate.fileName!, tempDir)!)).toBe(true);
+    }
+  });
+
+  it("reuses an existing local file without hitting the network", async () => {
+    const fileName = `${"a".repeat(24)}.jpg`;
+    fs.writeFileSync(path.join(tempDir, fileName), JPEG_BYTES);
+    const fetchImpl = vi.fn(async () => {
+      throw new Error("network should not be called");
+    }) as unknown as typeof fetch;
+    const scene: Scene = {
+      ...sceneWithText(),
+      image: { query: "coffee beans", fileName },
+    };
+    const [enriched] = await enrichScenesWithImages([scene], "Kopi rumahan", {
+      fetchImpl,
+      imagesDir: tempDir,
+    });
+    expect(enriched.image?.fileName).toBe(fileName);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("derives a safe query and downloads a missing image for older scenes", async () => {
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.startsWith("https://api.openverse.org/")) {
+        return jsonResponse({ results: [openverseCandidate()] });
+      }
+      return imageResponse();
+    }) as unknown as typeof fetch;
+    const [enriched] = await enrichScenesWithImages([sceneWithText()], "Kopi rumahan", {
+      fetchImpl,
+      imagesDir: tempDir,
+    });
+    expect(enriched.image?.fileName).toMatch(/\.jpg$/);
+    expect(enriched.image?.query).toContain("Kopi rumahan");
+  });
+});
+
+describe("image API routes", () => {
+  it("serves stored image bytes and rejects unsafe names", async () => {
+    process.env.GERAKKATA_IMAGES_DIR = tempDir;
+    const fileName = `${"a".repeat(24)}.jpg`;
+    fs.writeFileSync(path.join(tempDir, fileName), JPEG_BYTES);
+
+    const ok = await getImage(new Request(`http://localhost/api/images/${fileName}`), {
+      params: Promise.resolve({ name: fileName }),
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("content-type")).toBe("image/jpeg");
+    expect(ok.headers.get("cache-control")).toContain("immutable");
+    expect(Buffer.from(await ok.arrayBuffer()).length).toBe(JPEG_BYTES.length);
+
+    const traversal = await getImage(new Request("http://localhost/api/images/evil"), {
+      params: Promise.resolve({ name: "../evil.jpg" }),
+    });
+    expect(traversal.status).toBe(404);
+
+    const missing = await getImage(new Request("http://localhost/api/images/missing"), {
+      params: Promise.resolve({ name: `${"b".repeat(24)}.png` }),
+    });
+    expect(missing.status).toBe(404);
+  });
+
+  it("searches and stores a topic image for a valid JSON query", async () => {
+    process.env.GERAKKATA_IMAGES_DIR = tempDir;
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.startsWith("https://api.openverse.org/")) {
+        return jsonResponse({ results: [openverseCandidate()] });
+      }
+      if (url === "https://live.staticflickr.com/4070/coffee_b.jpg") {
+        return imageResponse();
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+    vi.stubGlobal("fetch", fetchImpl);
+
+    const response = await searchImage(
+      new Request("http://localhost/api/images/search", {
+        method: "POST",
+        body: JSON.stringify({ query: "coffee beans" }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      image: { query: string; fileName: string };
+      candidates: Array<{ query: string; fileName: string }>;
+    };
+    expect(body.image.query).toBe("coffee beans");
+    expect(body.image.fileName).toMatch(/^[a-f0-9]{24}\.jpg$/);
+    expect(body.candidates).toHaveLength(1);
+    expect(body.candidates[0]?.fileName).toBe(body.image.fileName);
+    expect(fs.existsSync(path.join(tempDir, body.image.fileName))).toBe(true);
+
+    const invalid = await searchImage(
+      new Request("http://localhost/api/images/search", {
+        method: "POST",
+        body: JSON.stringify({ query: "x" }),
+      }),
+    );
+    expect(invalid.status).toBe(400);
+  });
+});
+
+describe("image file storage helpers", () => {
+  it("rejects unsafe file names and paths", () => {
+    expect(isValidImageFileName("../evil.jpg")).toBe(false);
+    expect(isValidImageFileName("abc.jpg")).toBe(false);
+    expect(resolveStoredImagePath("../evil.jpg", tempDir)).toBeNull();
+    expect(resolveStoredImagePath("A".repeat(24) + ".jpg", tempDir)).toBeNull();
+    expect(imageFileNameFrom({ fileName: "a".repeat(24) + ".png" })).toBe("a".repeat(24) + ".png");
+    expect(imageFileNameFrom("not-object")).toBeNull();
+  });
+
+  it("copies a stored image into a render working directory", () => {
+    process.env.GERAKKATA_IMAGES_DIR = tempDir;
+    expect(getImagesDir()).toBe(tempDir);
+    const fileName = `${"b".repeat(24)}.png`;
+    fs.writeFileSync(path.join(tempDir, fileName), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    const renderDir = path.join(tempDir, "scene-0");
+    const src = copySceneImageToWorkingDir({ fileName }, renderDir, tempDir);
+    expect(src).toBe(`./${fileName}`);
+    expect(fs.existsSync(path.join(renderDir, fileName))).toBe(true);
+    expect(copySceneImageToWorkingDir({ fileName: `${"c".repeat(24)}.jpg` }, renderDir, tempDir)).toBeUndefined();
+  });
+});
+
+describe("image file cleanup with Prisma", () => {
+  let testDb: TestDb;
+  let db: PrismaClient;
 
   beforeEach(() => {
-    originalImageDir = process.env.GERAKKATA_IMAGE_DIR;
-    imageDir = fs.mkdtempSync(path.join(os.tmpdir(), "gerakkata-images-"));
-    process.env.GERAKKATA_IMAGE_DIR = imageDir;
+    testDb = createTestDb("gerakkata-images-db-");
+    db = testDb.db;
   });
 
-  afterEach(() => {
-    if (originalImageDir === undefined) delete process.env.GERAKKATA_IMAGE_DIR;
-    else process.env.GERAKKATA_IMAGE_DIR = originalImageDir;
-    fs.rmSync(imageDir, { recursive: true, force: true });
+  afterEach(async () => {
+    await testDb.cleanup();
   });
 
-  const PNG_HEADER = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
-  const JPEG_HEADER = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]);
-  const GIF_HEADER = Buffer.from("GIF89a0000", "ascii");
-  const WEBP_HEADER = Buffer.concat([
-    Buffer.from("RIFF", "ascii"),
-    Buffer.from([0, 0, 0, 0]),
-    Buffer.from("WEBP", "ascii"),
-  ]);
-
-  it("detects supported formats from magic bytes", () => {
-    expect(detectImageFormat(PNG_HEADER)).toBe("png");
-    expect(detectImageFormat(JPEG_HEADER)).toBe("jpg");
-    expect(detectImageFormat(GIF_HEADER)).toBe("gif");
-    expect(detectImageFormat(WEBP_HEADER)).toBe("webp");
-    expect(detectImageFormat(Buffer.from("not an image"))).toBeNull();
-  });
-
-  it("saves an uploaded image using its detected extension", () => {
-    const filename = saveUploadedImage(PNG_HEADER);
-    expect(filename.endsWith(".png")).toBe(true);
-    const saved = path.join(imageDir, filename);
-    expect(fs.existsSync(saved)).toBe(true);
-    expect(fs.readFileSync(saved)).toEqual(PNG_HEADER);
-  });
-
-  it("rejects empty, oversized, and non-image uploads", () => {
-    expect(() => saveUploadedImage(Buffer.alloc(0))).toThrow(ImageUploadError);
-    expect(() => saveUploadedImage(Buffer.alloc(MAX_IMAGE_UPLOAD_BYTES + 1))).toThrow(/5 MB/);
-    expect(() => saveUploadedImage(Buffer.from("hello world"))).toThrow(/JPG, PNG, WebP, atau GIF/);
-    expect(fs.readdirSync(imageDir)).toEqual([]);
-  });
-
-  it("deletes stored files and keeps traversal attempts inside the image dir", () => {
-    const filename = saveUploadedImage(JPEG_HEADER);
-    expect(deleteStoredImage(filename)).toBe(true);
-    expect(fs.existsSync(path.join(imageDir, filename))).toBe(false);
-    expect(deleteStoredImage(filename)).toBe(false);
-    expect(deleteStoredImage("..")).toBe(false);
-    expect(path.dirname(resolveImagePath(".."))).toBe(path.resolve(imageDir));
-    expect(path.dirname(resolveImagePath("../outside.png"))).toBe(path.resolve(imageDir));
-  });
-
-  it("uploads, serves, and deletes a scene image through the API routes", async () => {
-    const form = new FormData();
-    form.append("file", new File([PNG_HEADER], "photo.png", { type: "image/png" }));
-    const uploadResponse = await uploadImageRoute(
-      new Request("http://localhost/api/images", { method: "POST", body: form }),
+  it("removes only image files no longer referenced by any scene", async () => {
+    const fileA = `${"d".repeat(24)}.jpg`;
+    const fileB = `${"e".repeat(24)}.jpg`;
+    fs.writeFileSync(path.join(tempDir, fileA), JPEG_BYTES);
+    fs.writeFileSync(path.join(tempDir, fileB), JPEG_BYTES);
+    const storyboard: Storyboard = {
+      version: "1",
+      title: "Kopi",
+      language: "id",
+      aspectRatio: "9:16",
+      style: "clean",
+      scenes: [
+        { ...sceneWithText(), image: { query: "coffee", fileName: fileA } },
+        {
+          id: "scene-2",
+          templateId: "outro",
+          narration: "Coba seduh kopi rumahan hari ini lalu bagikan hasilnya.",
+          onScreenText: { headline: "Mulai sekarang", cta: "Seduh kopi" },
+          visualParams: { theme: "clean" },
+          sfxCue: "none",
+          image: { query: "coffee beans", fileName: fileB },
+        },
+      ] as Storyboard["scenes"],
+    };
+    await createProjectFromStoryboard(
+      {
+        inputText: "Cara membuat kopi rumahan",
+        durationSec: 60,
+        aspectRatio: "9:16",
+        style: "clean",
+        language: "id",
+        voice: "id-ID-GadisNeural",
+      },
+      storyboard,
+      undefined,
+      db,
     );
-    expect(uploadResponse.status).toBe(200);
-    const uploaded = (await uploadResponse.json()) as { filename: string; url: string };
-    expect(uploaded.filename.endsWith(".png")).toBe(true);
-    expect(uploaded.url).toBe(`/api/images/${uploaded.filename}`);
-    expect(fs.existsSync(path.join(imageDir, uploaded.filename))).toBe(true);
 
-    const getResponse = await getImageRoute(
-      new Request(`http://localhost${uploaded.url}`),
-      { params: Promise.resolve({ filename: uploaded.filename }) },
-    );
-    expect(getResponse.status).toBe(200);
-    expect(getResponse.headers.get("content-type")).toBe("image/png");
-    expect(Buffer.from(await getResponse.arrayBuffer())).toEqual(PNG_HEADER);
+    const removed = await removeUnreferencedImageFiles([fileA], db, tempDir);
+    expect(removed).toEqual([]);
+    expect(fs.existsSync(path.join(tempDir, fileA))).toBe(true);
 
-    const deleteResponse = await deleteImageRoute(
-      new Request(`http://localhost${uploaded.url}`, { method: "DELETE" }),
-      { params: Promise.resolve({ filename: uploaded.filename }) },
-    );
-    expect(deleteResponse.status).toBe(200);
-    expect(fs.existsSync(path.join(imageDir, uploaded.filename))).toBe(false);
-
-    const missingResponse = await deleteImageRoute(
-      new Request(`http://localhost${uploaded.url}`, { method: "DELETE" }),
-      { params: Promise.resolve({ filename: uploaded.filename }) },
-    );
-    expect(missingResponse.status).toBe(404);
-  });
-
-  it("rejects invalid uploads through the API route", async () => {
-    const fakeForm = new FormData();
-    fakeForm.append("file", new File([Buffer.from("not really an image")], "fake.png", { type: "image/png" }));
-    const fakeResponse = await uploadImageRoute(
-      new Request("http://localhost/api/images", { method: "POST", body: fakeForm }),
-    );
-    expect(fakeResponse.status).toBe(400);
-
-    const wrongTypeForm = new FormData();
-    wrongTypeForm.append("file", new File([PNG_HEADER], "page.html", { type: "text/html" }));
-    const wrongTypeResponse = await uploadImageRoute(
-      new Request("http://localhost/api/images", { method: "POST", body: wrongTypeForm }),
-    );
-    expect(wrongTypeResponse.status).toBe(400);
-    expect(fs.readdirSync(imageDir)).toEqual([]);
+    const sceneA = await db.scene.findFirstOrThrow({ where: { order: 0 } });
+    await db.scene.update({ where: { id: sceneA.id }, data: { image: { query: "coffee" } } });
+    const removedNow = await removeUnreferencedImageFiles([fileA], db, tempDir);
+    expect(removedNow).toEqual([fileA]);
+    expect(fs.existsSync(path.join(tempDir, fileA))).toBe(false);
+    expect(fs.existsSync(path.join(tempDir, fileB))).toBe(true);
   });
 });
