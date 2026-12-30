@@ -1,6 +1,7 @@
 import { z } from "zod";
-import type { PrismaClient } from "../../../generated/prisma/client";
-import { prisma as defaultPrisma } from "../db";
+import { db } from "../db";
+import { projects, scenes } from "../db/schema";
+import { eq } from "drizzle-orm";
 import { clampAudioVolume, DEFAULT_MUSIC_VOLUME, DEFAULT_SFX_VOLUME } from "../media/audio-settings";
 import {
   DEFAULT_SCENE_PAUSE_MS,
@@ -63,7 +64,6 @@ export interface TransferProjectSource extends DbProject {
 
 export type TransferSceneSource = DbScene;
 
-/** Build a portable, validated JSON snapshot of a saved project storyboard. */
 export function buildStoryboardTransfer(
   project: TransferProjectSource & { scenes: TransferSceneSource[] },
 ): StoryboardTransfer {
@@ -86,7 +86,6 @@ export function buildStoryboardTransfer(
   });
 }
 
-/** Parse an imported payload, normalize ordering/ids, and align scene themes with the project. */
 export function parseStoryboardTransfer(value: unknown): StoryboardTransfer {
   const parsed = StoryboardTransferSchema.parse(value);
   const scenes: Scene[] = parsed.scenes.map((scene, index) => ({
@@ -97,52 +96,51 @@ export function parseStoryboardTransfer(value: unknown): StoryboardTransfer {
   return { ...parsed, scenes };
 }
 
-/** Create a fresh draft project from a validated transfer without touching render history. */
-export async function importStoryboardTransfer(
-  transfer: StoryboardTransfer,
-  db: PrismaClient = defaultPrisma,
-) {
+export async function importStoryboardTransfer(transfer: StoryboardTransfer) {
   const normalized = parseStoryboardTransfer(transfer);
-  return db.$transaction(async (tx) => {
-    const project = await tx.project.create({
-      data: {
-        title: normalized.title,
-        inputText: normalized.inputText,
-        language: normalized.language,
-        durationSec: normalized.durationSec,
-        aspectRatio: normalized.aspectRatio,
-        style: normalized.style,
-        tone: normalized.tone,
-        voice: normalized.voice,
-        musicVolume: normalized.musicVolume,
-        sfxVolume: normalized.sfxVolume,
-        speechRate: normalized.speechRate,
-        speechPitch: normalized.speechPitch,
-        sentencePauseMs: normalized.sentencePauseMs,
-        scenePauseMs: normalized.scenePauseMs,
-        status: "draft",
-      },
-    });
-    for (let i = 0; i < normalized.scenes.length; i++) {
-      const scene = normalized.scenes[i];
-      await tx.scene.create({
-        data: {
-          projectId: project.id,
-          order: i,
-          narration: scene.narration,
-          templateId: scene.templateId,
-          onScreenText: scene.onScreenText as object,
-          visualParams: scene.visualParams as object,
-          sfxCue: scene.sfxCue,
-          image: scene.image ?? null,
-        },
-      });
-    }
-    return project;
+  const projectId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  await db.insert(projects).values({
+    id: projectId,
+    title: normalized.title,
+    inputText: normalized.inputText,
+    language: normalized.language,
+    durationSec: normalized.durationSec,
+    aspectRatio: normalized.aspectRatio,
+    style: normalized.style,
+    tone: normalized.tone,
+    voice: normalized.voice,
+    musicVolume: normalized.musicVolume,
+    sfxVolume: normalized.sfxVolume,
+    speechRate: normalized.speechRate,
+    speechPitch: normalized.speechPitch,
+    sentencePauseMs: normalized.sentencePauseMs,
+    scenePauseMs: normalized.scenePauseMs,
+    status: "draft",
+    createdAt: now,
+    updatedAt: now,
   });
+
+  for (let i = 0; i < normalized.scenes.length; i++) {
+    const scene = normalized.scenes[i];
+    await db.insert(scenes).values({
+      id: crypto.randomUUID(),
+      projectId,
+      order: i,
+      narration: scene.narration,
+      templateId: scene.templateId,
+      onScreenText: JSON.stringify(scene.onScreenText),
+      visualParams: JSON.stringify(scene.visualParams),
+      sfxCue: scene.sfxCue,
+      image: scene.image ?? null,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  return { id: projectId };
 }
 
-/** Build a safe ASCII download filename for an exported storyboard. */
 export function exportFilename(title: string): string {
   const slug = title
     .toLowerCase()

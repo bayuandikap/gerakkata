@@ -1,0 +1,64 @@
+# Rendering worker for GerakKata
+# Deploy to Google Cloud Run or any container host
+FROM node:20-slim
+
+# Install system dependencies for FFmpeg and Chromium
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
+    fonts-noto-core \
+    fonts-noto-cjk \
+    fonts-dejavu-core \
+    libnss3 \
+    libatk1.0-0 \
+    libatk-bridge2.0-0 \
+    libcups2 \
+    libdrm2 \
+    libxkbcommon0 \
+    libxcomposite1 \
+    libxdamage1 \
+    libxrandr2 \
+    libgbm1 \
+    libpango-1.0-0 \
+    libcairo2 \
+    libasound2 \
+    libxshmfence1 \
+    libxfixes3 \
+    libx11-xcb1 \
+    libxcb1 \
+    libxext6 \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Copy package files
+COPY package.json package-lock.json ./
+
+# Install Node dependencies
+RUN npm ci --no-audit --no-fund
+
+# Copy source code
+COPY . .
+
+# Generate Prisma client
+RUN npx prisma generate
+
+# Ensure HyperFrames chrome-headless-shell
+RUN node node_modules/hyperframes/bin/hyperframes.mjs browser ensure || true
+
+# Environment variables (override at deploy time)
+ENV NODE_ENV=production
+ENV WORKER_POLL_MS=1500
+ENV DATABASE_URL=file:/data/gerakkata.db
+ENV STORAGE_PATH=/data/storage
+
+# Create data directory
+RUN mkdir -p /data/storage/renders /data/storage/images
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD node -e "process.exit(0)" || exit 1
+
+# Run the worker
+CMD ["npm", "run", "worker"]
+EOF

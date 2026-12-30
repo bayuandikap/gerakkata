@@ -11,7 +11,9 @@ import "dotenv/config";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { prisma } from "../src/lib/db";
+import { db } from "../src/lib/db";
+import { renderJobs } from "../src/lib/db/schema";
+import { eq } from "drizzle-orm";
 import { enqueueRenderJob } from "../src/lib/jobs/queue";
 import { getLLMProvider } from "../src/lib/llm";
 import { processRenderJob } from "../src/lib/render/pipeline";
@@ -116,10 +118,7 @@ async function main(): Promise<void> {
     args.voice,
   );
   const job = await enqueueRenderJob(created.id, { quality: args.quality });
-  await prisma.renderJob.update({
-    where: { id: job.id },
-    data: { status: "running", stage: "tts", progress: 5, startedAt: new Date() },
-  });
+  await db.update(renderJobs).set({ status: "running", stage: "tts", progress: 5, startedAt: new Date().toISOString(), updatedAt: new Date().toISOString() }).where(eq(renderJobs.id, job.id));
 
   console.log(`[M5] Project ${created.id} · job ${job.id} · quality ${args.quality}`);
   for (const scene of storyboard.scenes) {
@@ -155,5 +154,5 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await prisma.$disconnect();
+
   });

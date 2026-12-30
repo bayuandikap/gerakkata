@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { apiError } from "../../../../../lib/api/errors";
-import { PROJECT_INCLUDE, serializeProject } from "../../../../../lib/api/serialize";
-import { prisma } from "../../../../../lib/db";
+import { serializeProject } from "../../../../../lib/api/serialize";
+import { db } from "../../../../../lib/db";
+import { projects, scenes, renderJobs } from "../../../../../lib/db/schema";
+import { eq, asc, desc } from "drizzle-orm";
 import { duplicateProject } from "../../../../../lib/storyboard/project";
 
 export const runtime = "nodejs";
@@ -11,10 +13,10 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   try {
     const { id } = await context.params;
     const copy = await duplicateProject(id);
-    const full = await prisma.project.findUniqueOrThrow({
-      where: { id: copy.id },
-      include: PROJECT_INCLUDE,
-    });
+    const project = await db.query.projects.findFirst({ where: eq(projects.id, copy.id) });
+    const projectScenes = await db.query.scenes.findMany({ where: eq(scenes.projectId, copy.id), orderBy: asc(scenes.order) });
+    const projectJobs = await db.query.renderJobs.findMany({ where: eq(renderJobs.projectId, copy.id), orderBy: desc(renderJobs.createdAt), limit: 5 });
+    const full = { ...project, scenes: projectScenes, renderJobs: projectJobs };
     return NextResponse.json({ project: serializeProject(full) }, { status: 201 });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

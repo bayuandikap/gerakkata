@@ -11,9 +11,14 @@ interface JobRecord {
   error: string | null;
   outputPath: string | null;
   logs: unknown;
-  createdAt: Date;
-  startedAt: Date | null;
-  finishedAt: Date | null;
+  createdAt: Date | string;
+  startedAt: Date | string | null;
+  finishedAt: Date | string | null;
+}
+
+function toDate(v: unknown): Date {
+  if (v instanceof Date) return v;
+  return new Date(v as string);
 }
 
 function serializeJob(job: JobRecord): JobDto {
@@ -27,9 +32,9 @@ function serializeJob(job: JobRecord): JobDto {
     error: job.error,
     outputPath: job.outputPath,
     logs: job.logs,
-    createdAt: job.createdAt.toISOString(),
-    startedAt: job.startedAt?.toISOString() ?? null,
-    finishedAt: job.finishedAt?.toISOString() ?? null,
+    createdAt: toDate(job.createdAt).toISOString(),
+    startedAt: job.startedAt ? toDate(job.startedAt).toISOString() : null,
+    finishedAt: job.finishedAt ? toDate(job.finishedAt).toISOString() : null,
     videoUrl: job.status === "done" && job.outputPath ? `/api/jobs/${job.id}/video` : null,
   };
 }
@@ -52,8 +57,8 @@ export function serializeProject(project: {
   sentencePauseMs: number;
   scenePauseMs: number;
   status: string;
-  createdAt: Date;
-  updatedAt: Date;
+  createdAt: Date | string;
+  updatedAt: Date | string;
   scenes: Array<{
     id: string;
     order: number;
@@ -87,8 +92,8 @@ export function serializeProject(project: {
     sentencePauseMs: project.sentencePauseMs,
     scenePauseMs: project.scenePauseMs,
     status: project.status,
-    createdAt: project.createdAt.toISOString(),
-    updatedAt: project.updatedAt.toISOString(),
+    createdAt: toDate(project.createdAt).toISOString(),
+    updatedAt: toDate(project.updatedAt).toISOString(),
     scenes: [...project.scenes]
       .sort((a, b) => a.order - b.order)
       .map((scene) => ({

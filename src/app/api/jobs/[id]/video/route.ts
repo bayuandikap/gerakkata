@@ -2,7 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
-import { prisma } from "../../../../../lib/db";
+import { db } from "../../../../../lib/db";
+import { renderJobs } from "../../../../../lib/db/schema";
+import { eq } from "drizzle-orm";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,7 +12,7 @@ export const dynamic = "force-dynamic";
 /** Stream a finished MP4 with HTTP Range support for HTML5 video preview. */
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
-  const job = await prisma.renderJob.findUnique({ where: { id } });
+  const job = await db.query.renderJobs.findFirst({ where: eq(renderJobs.id, id) });
   if (!job || job.status !== "done" || !job.outputPath) {
     return NextResponse.json({ error: "Video belum siap." }, { status: 404 });
   }

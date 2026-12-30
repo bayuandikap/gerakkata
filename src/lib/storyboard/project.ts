@@ -1,5 +1,6 @@
-import type { PrismaClient } from "../../../generated/prisma/client";
-import { prisma as defaultPrisma } from "../db";
+import { eq, and, inArray, asc } from "drizzle-orm";
+import { db } from "../db";
+import { projects, scenes, renderJobs } from "../db/schema";
 import {
   AspectRatioSchema,
   DurationSchema,
@@ -101,7 +102,6 @@ export interface DbScene {
   wordTimings: unknown;
 }
 
-/** Reconstruct and Zod-validate a Storyboard from Project + Scene DB rows. */
 export function storyboardFromDb(project: DbProject, scenes: DbScene[]): Storyboard {
   return StoryboardSchema.parse({
     version: "1",
@@ -123,12 +123,10 @@ export function storyboardFromDb(project: DbProject, scenes: DbScene[]): Storybo
   });
 }
 
-/** Create a Project and its ordered Scenes atomically from a validated storyboard. */
 export async function createProjectFromStoryboard(
   input: CreateProjectInput,
   storyboard: Storyboard,
   voice?: string,
-  db: PrismaClient = defaultPrisma,
 ) {
   const speech = clampSpeechSettings({
     speechRate: input.speechRate ?? DEFAULT_SPEECH_RATE,
@@ -136,42 +134,47 @@ export async function createProjectFromStoryboard(
     sentencePauseMs: input.sentencePauseMs ?? DEFAULT_SENTENCE_PAUSE_MS,
     scenePauseMs: input.scenePauseMs ?? DEFAULT_SCENE_PAUSE_MS,
   });
-  return db.$transaction(async (tx) => {
-    const project = await tx.project.create({
-      data: {
-        title: storyboard.title,
-        inputText: input.inputText,
-        language: input.language,
-        durationSec: input.durationSec,
-        aspectRatio: input.aspectRatio,
-        style: input.style,
-        tone: resolveTone(input.tone),
-        voice: voice ?? input.voice,
-        ...speech,
-        status: "draft",
-      },
-    });
-
-    for (let i = 0; i < storyboard.scenes.length; i++) {
-      const scene: Scene = storyboard.scenes[i];
-      await tx.scene.create({
-        data: {
-          projectId: project.id,
-          order: i,
-          narration: scene.narration,
-          templateId: scene.templateId,
-          onScreenText: scene.onScreenText as object,
-          visualParams: scene.visualParams as object,
-          sfxCue: scene.sfxCue,
-          image: scene.image ?? null,
-        },
-      });
-    }
-    return project;
+  const projectId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  await db.insert(projects).values({
+    id: projectId,
+    title: storyboard.title,
+    inputText: input.inputText,
+    language: input.language,
+    durationSec: input.durationSec,
+    aspectRatio: input.aspectRatio,
+    style: input.style,
+    tone: resolveTone(input.tone),
+    voice: voice ?? input.voice,
+    speechRate: speech.speechRate,
+    speechPitch: speech.speechPitch,
+    sentencePauseMs: speech.sentencePauseMs,
+    scenePauseMs: speech.scenePauseMs,
+    status: "draft",
+    createdAt: now,
+    updatedAt: now,
   });
+
+  for (let i = 0; i < storyboard.scenes.length; i++) {
+    const scene: Scene = storyboard.scenes[i];
+    await db.insert(scenes).values({
+      id: crypto.randomUUID(),
+      projectId,
+      order: i,
+      narration: scene.narration,
+      templateId: scene.templateId,
+      onScreenText: JSON.stringify(scene.onScreenText),
+      visualParams: JSON.stringify({ ...scene.visualParams, theme: input.style }),
+      sfxCue: scene.sfxCue,
+      image: scene.image ?? null,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  return db.query.projects.findFirst({ where: eq(projects.id, projectId) });
 }
 
-/** Build a unique " (salinan)" title within the 120-character project limit. */
 export function duplicateProjectTitle(title: string, existingTitles: string[]): string {
   const base = title.replace(/ \(salinan(?: \d+)?\)$/, "").trim() || "Proyek";
   const existing = new Set(existingTitles);
@@ -183,100 +186,119 @@ export function duplicateProjectTitle(title: string, existingTitles: string[]): 
   }
 }
 
-/** Copy a project and its storyboard into a fresh draft without render history. */
-export async function duplicateProject(projectId: string, db: PrismaClient = defaultPrisma) {
-  return db.$transaction(async (tx) => {
-    const source = await tx.project.findUnique({
-      where: { id: projectId },
-      include: { scenes: { orderBy: { order: "asc" } } },
-    });
-    if (!source) throw new Error("Proyek tidak ditemukan.");
-    const existing = await tx.project.findMany({ select: { title: true } });
-    const title = duplicateProjectTitle(
-      source.title,
-      existing.map((project) => project.title),
-    );
-    return tx.project.create({
-      data: {
-        title,
-        inputText: source.inputText,
-        language: source.language,
-        durationSec: source.durationSec,
-        aspectRatio: source.aspectRatio,
-        style: resolveStyleId(source.style),
-        tone: source.tone,
-        voice: source.voice,
-        musicVolume: source.musicVolume,
-        sfxVolume: source.sfxVolume,
-        speechRate: source.speechRate,
-        speechPitch: source.speechPitch,
-        sentencePauseMs: source.sentencePauseMs,
-        scenePauseMs: source.scenePauseMs,
-        status: "draft",
-        scenes: {
-          create: source.scenes.map((scene) => ({
-            order: scene.order,
-            narration: scene.narration,
-            templateId: scene.templateId,
-            onScreenText: scene.onScreenText as object,
-            visualParams: scene.visualParams as object,
-            sfxCue: scene.sfxCue,
-            image: scene.image ?? null,
-          })),
-        },
-      },
-    });
+export async function duplicateProject(projectId: string) {
+  const source = await db.query.projects.findFirst({
+    where: eq(projects.id, projectId),
+    with: { scenes: { orderBy: asc(scenes.order) } },
   });
+  if (!source) throw new Error("Proyek tidak ditemukan.");
+
+  const existing = await db.query.projects.findMany({ columns: { title: true } });
+  const title = duplicateProjectTitle(
+    source.title,
+    existing.map((p: any) => p.title),
+  );
+
+  const newProjectId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  await db.insert(projects).values({
+    id: newProjectId,
+    title,
+    inputText: source.inputText,
+    language: source.language,
+    durationSec: source.durationSec,
+    aspectRatio: source.aspectRatio,
+    style: resolveStyleId(source.style),
+    tone: source.tone,
+    voice: source.voice,
+    musicVolume: source.musicVolume,
+    sfxVolume: source.sfxVolume,
+    speechRate: source.speechRate,
+    speechPitch: source.speechPitch,
+    sentencePauseMs: source.sentencePauseMs,
+    scenePauseMs: source.scenePauseMs,
+    status: "draft",
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  const sourceScenes = (source as any).scenes ?? [];
+  for (const scene of sourceScenes) {
+    await db.insert(scenes).values({
+      id: crypto.randomUUID(),
+      projectId: newProjectId,
+      order: scene.order,
+      narration: scene.narration,
+      templateId: scene.templateId,
+      onScreenText: typeof scene.onScreenText === "string" ? scene.onScreenText : JSON.stringify(scene.onScreenText),
+      visualParams: typeof scene.visualParams === "string" ? scene.visualParams : JSON.stringify(scene.visualParams),
+      sfxCue: scene.sfxCue,
+      image: scene.image ?? null,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  return db.query.projects.findFirst({ where: eq(projects.id, newProjectId) });
 }
 
-/** Replace title + scenes atomically; refuse edits while a render job is active. */
 export async function updateProjectStoryboard(
   projectId: string,
   update: UpdateProjectInput,
-  db: PrismaClient = defaultPrisma,
 ) {
-  return db.$transaction(async (tx) => {
-    const active = await tx.renderJob.findFirst({
-      where: { projectId, status: { in: ["queued", "running"] } },
-    });
-    if (active) {
-      throw new Error("Proyek sedang dirender; tunggu selesai sebelum mengubah storyboard.");
-    }
-    const existing = await tx.project.findUnique({ where: { id: projectId }, select: { style: true } });
-    if (!existing) throw new Error("Proyek tidak ditemukan.");
-    const nextStyle = resolveStyleId(update.style ?? existing.style);
-    await tx.project.update({
-      where: { id: projectId },
-      data: {
-        title: update.title,
-        ...(update.musicVolume !== undefined ? { musicVolume: update.musicVolume } : {}),
-        ...(update.sfxVolume !== undefined ? { sfxVolume: update.sfxVolume } : {}),
-        style: nextStyle,
-        ...(update.aspectRatio !== undefined ? { aspectRatio: update.aspectRatio } : {}),
-        ...(update.voice !== undefined ? { voice: update.voice } : {}),
-        ...(update.tone !== undefined ? { tone: update.tone } : {}),
-        ...(update.speechRate !== undefined ? { speechRate: update.speechRate } : {}),
-        ...(update.speechPitch !== undefined ? { speechPitch: update.speechPitch } : {}),
-        ...(update.sentencePauseMs !== undefined ? { sentencePauseMs: update.sentencePauseMs } : {}),
-        ...(update.scenePauseMs !== undefined ? { scenePauseMs: update.scenePauseMs } : {}),
-      },
-    });
-    await tx.scene.deleteMany({ where: { projectId } });
-    for (let i = 0; i < update.scenes.length; i++) {
-      const scene = update.scenes[i];
-      await tx.scene.create({
-        data: {
-          projectId,
-          order: i,
-          narration: scene.narration,
-          templateId: scene.templateId,
-          onScreenText: scene.onScreenText as object,
-          visualParams: { ...scene.visualParams, theme: nextStyle } as object,
-          sfxCue: scene.sfxCue,
-          image: scene.image ?? null,
-        },
-      });
-    }
-    return tx.project.findUnique({ where: { id: projectId } });
+  const active = await db.query.renderJobs.findFirst({
+    where: and(eq(renderJobs.projectId, projectId), inArray(renderJobs.status, ["queued", "running"])),
   });
+  if (active) {
+    throw new Error("Proyek sedang dirender; tunggu selesai sebelum mengubah storyboard.");
+  }
+
+  const existing = await db.query.projects.findFirst({
+    where: eq(projects.id, projectId),
+    columns: { style: true },
+  });
+  if (!existing) throw new Error("Proyek tidak ditemukan.");
+
+  const nextStyle = resolveStyleId(update.style ?? existing.style);
+  const now = new Date().toISOString();
+
+  await db
+    .update(projects)
+    .set({
+      title: update.title,
+      ...(update.musicVolume !== undefined ? { musicVolume: update.musicVolume } : {}),
+      ...(update.sfxVolume !== undefined ? { sfxVolume: update.sfxVolume } : {}),
+      style: nextStyle,
+      ...(update.aspectRatio !== undefined ? { aspectRatio: update.aspectRatio } : {}),
+      ...(update.voice !== undefined ? { voice: update.voice } : {}),
+      ...(update.tone !== undefined ? { tone: update.tone } : {}),
+      ...(update.speechRate !== undefined ? { speechRate: update.speechRate } : {}),
+      ...(update.speechPitch !== undefined ? { speechPitch: update.speechPitch } : {}),
+      ...(update.sentencePauseMs !== undefined ? { sentencePauseMs: update.sentencePauseMs } : {}),
+      ...(update.scenePauseMs !== undefined ? { scenePauseMs: update.scenePauseMs } : {}),
+      updatedAt: now,
+    })
+    .where(eq(projects.id, projectId));
+
+  // Delete existing scenes.
+  await db.delete(scenes).where(eq(scenes.projectId, projectId));
+
+  for (let i = 0; i < update.scenes.length; i++) {
+    const scene = update.scenes[i];
+    await db.insert(scenes).values({
+      id: crypto.randomUUID(),
+      projectId,
+      order: i,
+      narration: scene.narration,
+      templateId: scene.templateId,
+      onScreenText: JSON.stringify(scene.onScreenText),
+      visualParams: JSON.stringify({ ...scene.visualParams, theme: nextStyle }),
+      sfxCue: scene.sfxCue,
+      image: scene.image ?? null,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  return db.query.projects.findFirst({ where: eq(projects.id, projectId) });
 }

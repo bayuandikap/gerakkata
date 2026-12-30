@@ -2,8 +2,9 @@ import "dotenv/config";
 import { execSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { claimNextJob, failStaleRunningJobs, JobCanceledError, resetStaleJobs } from "../lib/jobs/queue";
+import { createHttpAdapter } from "../lib/render/db-adapter";
 import { processRenderJob } from "../lib/render/pipeline";
+import { httpDb } from "./http-db";
 
 const pollMs = Math.max(500, Number(process.env.WORKER_POLL_MS ?? 1500));
 let running = true;
@@ -27,36 +28,34 @@ function sleep(ms: number): Promise<void> {
 
 async function main(): Promise<void> {
   ensureRenderDeps();
-  const reset = await resetStaleJobs();
-  console.log(`[worker] Ready. Poll ${pollMs} ms, 1 job at a time. Reset ${reset.count} stale job(s).`);
+  const adapter = createHttpAdapter();
+  const reset = await httpDb.resetStale();
+  console.log(`[worker] Ready. Poll ${pollMs} ms, 1 job at a time. Reset ${reset?.count ?? 0} stale job(s).`);
 
-  process.on("SIGINT", () => {
-    running = false;
-  });
-  process.on("SIGTERM", () => {
-    running = false;
-  });
+  process.on("SIGINT", () => { running = false; });
+  process.on("SIGTERM", () => { running = false; });
 
   let lastStaleCheck = 0;
   while (running) {
     try {
       const now = Date.now();
-      if (now - lastStaleCheck >= pollMs) {
-        const stale = await failStaleRunningJobs();
-        if (stale > 0) console.log(`[worker] Failed ${stale} stale running job(s).`);
+      if (now - lastStaleCheck >= pollMs * 10) {
+        const stale = await httpDb.failStaleRunning(10 * 60 * 1000);
+        if (stale?.count > 0) console.log(`[worker] Failed ${stale.count} stale running job(s).`);
         lastStaleCheck = now;
       }
-      const job = await claimNextJob();
+      const claim = await httpDb.claimNextJob();
+      const job = claim?.job;
       if (!job) {
         await sleep(pollMs);
         continue;
       }
       console.log(`[worker] Claimed job ${job.id} (project ${job.projectId})`);
       try {
-        const filename = await processRenderJob(job.id);
+        const filename = await processRenderJob(job.id, adapter);
         console.log(`[worker] Job ${job.id} done: ${filename}`);
       } catch (error) {
-        if (error instanceof JobCanceledError) {
+        if (error instanceof Error && error.message === "JobCanceledError") {
           console.log(`[worker] Job ${job.id} canceled by user.`);
         } else {
           console.error(`[worker] Job ${job.id} failed:`, error instanceof Error ? error.message : error);

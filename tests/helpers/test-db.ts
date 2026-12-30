@@ -1,22 +1,21 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
-import { PrismaClient } from "../../generated/prisma/client";
+import Database from "better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import * as schema from "../../src/lib/db/schema";
 
 export interface TestDb {
-  db: PrismaClient;
+  db: any;
   tempDir: string;
   cleanup: () => Promise<void>;
 }
 
-/** Create an isolated SQLite test database with every repo migration applied. */
 export function createTestDb(prefix = "gerakkata-test-"): TestDb {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   const file = path.join(tempDir, "test.db");
   const migrationsDir = path.join(process.cwd(), "prisma", "migrations");
-  const sqlite = new DatabaseSync(file);
+  const sqlite = new Database(file);
   try {
     const migrationDirs = fs
       .readdirSync(migrationsDir, { withFileTypes: true })
@@ -33,12 +32,13 @@ export function createTestDb(prefix = "gerakkata-test-"): TestDb {
   } finally {
     sqlite.close();
   }
-  const db = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: `file:${file}` }) });
+  const sqlite2 = new Database(file);
+  const db = drizzle(sqlite2, { schema });
   return {
     db,
     tempDir,
     cleanup: async () => {
-      await db.$disconnect();
+      sqlite2.close();
       fs.rmSync(tempDir, { recursive: true, force: true });
     },
   };

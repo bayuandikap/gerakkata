@@ -1,25 +1,30 @@
-import type { Prisma, PrismaClient } from "../../../generated/prisma/client";
+import { eq } from "drizzle-orm";
+import { db } from "../db";
+import { appSettings } from "../db/schema";
 import { normalizePronunciations, DEFAULT_PRONUNCIATIONS, type PronunciationEntry } from "./normalize";
 
 export const PRONUNCIATION_SETTING_KEY = "tts.pronunciations";
 
-/** Read the saved pronunciation list; missing settings seed the defaults. */
-export async function getPronunciations(db: PrismaClient): Promise<PronunciationEntry[]> {
-  const row = await db.appSetting.findUnique({ where: { key: PRONUNCIATION_SETTING_KEY } });
+export async function getPronunciations(dbInstance?: any): Promise<PronunciationEntry[]> {
+  const d = dbInstance ?? db;
+  const row = await d.query.appSettings.findFirst({ where: eq(appSettings.key, PRONUNCIATION_SETTING_KEY) });
   if (!row) return normalizePronunciations(DEFAULT_PRONUNCIATIONS);
-  return normalizePronunciations(row.value);
+  const value = typeof row.value === "string" ? JSON.parse(row.value) : row.value;
+  return normalizePronunciations(value);
 }
 
-/** Persist an explicitly saved pronunciation list (an empty list is respected). */
 export async function savePronunciations(
-  db: PrismaClient,
+  dbInstance: any,
   entries: PronunciationEntry[],
 ): Promise<PronunciationEntry[]> {
+  const d = dbInstance ?? db;
   const normalized = normalizePronunciations(entries);
-  await db.appSetting.upsert({
-    where: { key: PRONUNCIATION_SETTING_KEY },
-    create: { key: PRONUNCIATION_SETTING_KEY, value: normalized as unknown as Prisma.InputJsonValue },
-    update: { value: normalized as unknown as Prisma.InputJsonValue },
-  });
+  const now = new Date().toISOString();
+  const existing = await d.query.appSettings.findFirst({ where: eq(appSettings.key, PRONUNCIATION_SETTING_KEY) });
+  if (existing) {
+    await d.update(appSettings).set({ value: JSON.stringify(normalized), updatedAt: now }).where(eq(appSettings.key, PRONUNCIATION_SETTING_KEY));
+  } else {
+    await d.insert(appSettings).values({ key: PRONUNCIATION_SETTING_KEY, value: JSON.stringify(normalized), updatedAt: now });
+  }
   return normalized;
 }

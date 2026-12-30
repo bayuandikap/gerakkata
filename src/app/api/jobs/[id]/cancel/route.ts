@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { apiError } from "../../../../../lib/api/errors";
-import { prisma } from "../../../../../lib/db";
 import { cancelJob } from "../../../../../lib/jobs/queue";
 
 export const runtime = "nodejs";

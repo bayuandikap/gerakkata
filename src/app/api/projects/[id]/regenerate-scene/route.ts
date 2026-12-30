@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiError } from "../../../../../lib/api/errors";
-import { prisma } from "../../../../../lib/db";
+import { db } from "../../../../../lib/db";
+import { projects } from "../../../../../lib/db/schema";
+import { eq } from "drizzle-orm";
 import { getLLMProvider } from "../../../../../lib/llm";
 import { formatLLMErrorForUser } from "../../../../../lib/llm/errors";
 import {
@@ -37,7 +39,7 @@ const RegenerateSceneBodySchema = z
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await context.params;
-    const project = await prisma.project.findUnique({ where: { id } });
+    const project = await db.query.projects.findFirst({ where: eq(projects.id, id) });
     if (!project) return NextResponse.json({ error: "Proyek tidak ditemukan." }, { status: 404 });
     const body = RegenerateSceneBodySchema.parse(await request.json());
 

@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiError } from "../../../../../lib/api/errors";
-import { prisma } from "../../../../../lib/db";
+import { db } from "../../../../../lib/db";
+import { projects, scenes, renderJobs } from "../../../../../lib/db/schema";
+import { eq, asc, inArray } from "drizzle-orm";
 import { enqueueRenderJob } from "../../../../../lib/jobs/queue";
 import {
   normalizeRenderQuality,
@@ -24,19 +26,19 @@ async function parseRenderQuality(request: Request): Promise<RenderQuality> {
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await context.params;
-    const project = await prisma.project.findUnique({
-      where: { id },
-      include: { scenes: { orderBy: { order: "asc" } } },
-    });
+    const project = await db.query.projects.findFirst({ where: eq(projects.id, id) });
+    if (project) {
+      const projectScenes = await db.query.scenes.findMany({ where: eq(scenes.projectId, id), orderBy: asc(scenes.order) });
+      (project as any).scenes = projectScenes;
+    }
     if (!project) return NextResponse.json({ error: "Proyek tidak ditemukan." }, { status: 404 });
 
     // Validate the stored storyboard before putting work on the queue.
     storyboardFromDb(project, project.scenes);
     const quality = await parseRenderQuality(request);
 
-    const active = await prisma.renderJob.findFirst({
-      where: { projectId: id, status: { in: ["queued", "running"] } },
-    });
+    const activeJobs = await db.query.renderJobs.findMany({ where: eq(renderJobs.projectId, id) });
+    const active = activeJobs.find((j: any) => j.status === "queued" || j.status === "running");
     if (active) {
       return NextResponse.json(
         { error: "Masih ada render yang berjalan untuk proyek ini.", jobId: active.id },

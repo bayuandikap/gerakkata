@@ -1,0 +1,11 @@
+node_modules
+.next
+.open-next
+.wrangler
+freebuff-sites-build
+.git
+storage
+generated/prisma
+*.db
+*.mp4
+EOF

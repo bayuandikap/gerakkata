@@ -1,13 +1,11 @@
-import type { PrismaClient } from "../../../generated/prisma/client";
-import { prisma as defaultPrisma } from "../db";
+import { eq, and, asc, desc, lt, inArray, sql } from "drizzle-orm";
+import { db as globalDb } from "../db";
+import { renderJobs, projects } from "../db/schema";
 import { normalizeRenderQuality, type RenderQuality } from "../media/resolution";
 
 export type JobStatus = "queued" | "running" | "done" | "failed" | "canceled";
 export type JobStage = "queued" | "tts" | "render_scenes" | "compose" | "finalize" | "done" | "failed" | "canceled";
 
-type Db = PrismaClient;
-
-/** Thrown inside the render pipeline when a job has been canceled by the user. */
 export class JobCanceledError extends Error {
   constructor(message = "Render dibatalkan oleh pengguna.") {
     super(message);
@@ -15,220 +13,198 @@ export class JobCanceledError extends Error {
   }
 }
 
-/** Put a new render job at the back of the SQLite queue. */
+function D(dbInstance?: any) {
+  return dbInstance ?? globalDb;
+}
+
 export async function enqueueRenderJob(
   projectId: string,
   options: { quality?: RenderQuality } = {},
-  db: Db = defaultPrisma,
+  dbInstance?: any,
 ) {
-  const project = await db.project.findUnique({ where: { id: projectId } });
+  const d = D(dbInstance);
+  const project = await d.query.projects.findFirst({ where: eq(projects.id, projectId) });
   if (!project) throw new Error(`Project not found: ${projectId}`);
   const quality = normalizeRenderQuality(options.quality);
-  return db.$transaction(async (tx) => {
-    const job = await tx.renderJob.create({
-      data: {
-        projectId,
-        status: "queued",
-        stage: "queued",
-        progress: 0,
-        quality,
-        aspectRatio: project.aspectRatio,
-      },
-    });
-    await tx.project.update({ where: { id: projectId }, data: { status: "rendering" } });
-    return job;
+
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  await d.insert(renderJobs).values({
+    id,
+    projectId,
+    status: "queued",
+    stage: "queued",
+    progress: 0,
+    quality,
+    aspectRatio: project.aspectRatio,
+    createdAt: now,
+    updatedAt: now,
   });
+  await d.update(projects).set({ status: "rendering", updatedAt: now }).where(eq(projects.id, projectId));
+
+  return d.query.renderJobs.findFirst({ where: eq(renderJobs.id, id) });
 }
 
-/**
- * Atomically claim the oldest queued job. With a single worker process and a
- * conditional update inside a transaction, no job can be claimed twice.
- */
-export async function claimNextJob(db: Db = defaultPrisma) {
-  return db.$transaction(async (tx) => {
-    const candidate = await tx.renderJob.findFirst({
-      where: { status: "queued" },
-      orderBy: { createdAt: "asc" },
-    });
-    if (!candidate) return null;
-    const updated = await tx.renderJob.updateMany({
-      where: { id: candidate.id, status: "queued" },
-      data: { status: "running", stage: "tts", progress: 5, startedAt: new Date(), error: null },
-    });
-    if (updated.count !== 1) return null;
-    return tx.renderJob.findUnique({ where: { id: candidate.id } });
+export async function claimNextJob(dbInstance?: any) {
+  const d = D(dbInstance);
+  const candidate = await d.query.renderJobs.findFirst({
+    where: eq(renderJobs.status, "queued"),
+    orderBy: asc(renderJobs.createdAt),
   });
+  if (!candidate) return null;
+
+  await d
+    .update(renderJobs)
+    .set({ status: "running", stage: "tts", progress: 5, startedAt: new Date().toISOString(), error: null, updatedAt: new Date().toISOString() })
+    .where(and(eq(renderJobs.id, candidate.id), eq(renderJobs.status, "queued")));
+
+  const updated = await d.query.renderJobs.findFirst({ where: eq(renderJobs.id, candidate.id) });
+  if (updated?.status !== "running") return null;
+  return updated;
 }
 
-/** Only a running job accepts progress updates; canceled jobs stay untouched. */
 export async function updateJobProgress(
   jobId: string,
   stage: JobStage,
   progress: number,
-  db: Db = defaultPrisma,
+  dbInstance?: any,
   logs?: { lines: string[] },
 ) {
-  return db.renderJob.updateMany({
-    where: { id: jobId, status: "running" },
-    data: {
-      stage,
-      progress: Math.min(100, Math.max(0, Math.round(progress))),
-      ...(logs ? { logs } : {}),
-    },
-  });
+  const d = D(dbInstance);
+  const data: any = {
+    stage,
+    progress: Math.min(100, Math.max(0, Math.round(progress))),
+    updatedAt: new Date().toISOString(),
+  };
+  if (logs) data.logs = JSON.stringify(logs);
+  return d
+    .update(renderJobs)
+    .set(data)
+    .where(and(eq(renderJobs.id, jobId), eq(renderJobs.status, "running")));
 }
 
-/** Throw JobCanceledError as soon as the job left the `running` state. */
-export async function assertJobRunning(jobId: string, db: Db = defaultPrisma): Promise<void> {
-  const job = await db.renderJob.findUnique({ where: { id: jobId }, select: { status: true } });
+export async function assertJobRunning(jobId: string, dbInstance?: any): Promise<void> {
+  const d = D(dbInstance);
+  const job = await d.query.renderJobs.findFirst({
+    where: eq(renderJobs.id, jobId),
+    columns: { status: true },
+  });
   if (!job) throw new Error(`RenderJob not found: ${jobId}`);
   if (job.status !== "running") throw new JobCanceledError();
 }
 
-export async function completeJob(jobId: string, outputPath: string, db: Db = defaultPrisma) {
-  return db.$transaction(async (tx) => {
-    const updated = await tx.renderJob.updateMany({
-      where: { id: jobId, status: "running" },
-      data: {
-        status: "done",
-        stage: "done",
-        progress: 100,
-        outputPath,
-        finishedAt: new Date(),
-      },
-    });
-    if (updated.count !== 1) throw new JobCanceledError();
-    const job = await tx.renderJob.findUniqueOrThrow({ where: { id: jobId } });
-    await tx.project.update({ where: { id: job.projectId }, data: { status: "done" } });
-    return job;
-  });
+export async function completeJob(jobId: string, outputPath: string, dbInstance?: any) {
+  const d = D(dbInstance);
+  const job = await d.query.renderJobs.findFirst({ where: eq(renderJobs.id, jobId) });
+  if (!job) throw new Error(`RenderJob not found: ${jobId}`);
+  if (job.status !== "running") throw new JobCanceledError();
+
+  const now = new Date().toISOString();
+  await d
+    .update(renderJobs)
+    .set({ status: "done", stage: "done", progress: 100, outputPath, finishedAt: now, updatedAt: now })
+    .where(and(eq(renderJobs.id, jobId), eq(renderJobs.status, "running")));
+
+  await d.update(projects).set({ status: "done", updatedAt: now }).where(eq(projects.id, job.projectId));
+
+  return d.query.renderJobs.findFirst({ where: eq(renderJobs.id, jobId) });
 }
 
-export async function failJob(jobId: string, message: string, db: Db = defaultPrisma) {
-  return db.$transaction(async (tx) => {
-    const job = await tx.renderJob.findUnique({ where: { id: jobId } });
-    if (!job) throw new Error(`RenderJob not found: ${jobId}`);
-    if (job.status !== "queued" && job.status !== "running") return job;
-    const updated = await tx.renderJob.update({
-      where: { id: jobId },
-      data: {
-        status: "failed",
-        stage: "failed",
-        error: message.slice(0, 1000),
-        finishedAt: new Date(),
-      },
-    });
-    await tx.project.update({ where: { id: job.projectId }, data: { status: "failed" } });
-    return updated;
-  });
+export async function failJob(jobId: string, message: string, dbInstance?: any) {
+  const d = D(dbInstance);
+  const job = await d.query.renderJobs.findFirst({ where: eq(renderJobs.id, jobId) });
+  if (!job) throw new Error(`RenderJob not found: ${jobId}`);
+  if (job.status !== "queued" && job.status !== "running") return job;
+
+  const now = new Date().toISOString();
+  await d
+    .update(renderJobs)
+    .set({ status: "failed", stage: "failed", error: message.slice(0, 1000), finishedAt: now, updatedAt: now })
+    .where(eq(renderJobs.id, jobId));
+  await d.update(projects).set({ status: "failed", updatedAt: now }).where(eq(projects.id, job.projectId));
+
+  return d.query.renderJobs.findFirst({ where: eq(renderJobs.id, jobId) });
 }
 
-/**
- * Cancel a queued or running job. Queued jobs are canceled immediately; a
- * running job is marked canceled and the pipeline stops at its next checkpoint.
- */
-export async function cancelJob(jobId: string, db: Db = defaultPrisma) {
-  return db.$transaction(async (tx) => {
-    const job = await tx.renderJob.findUnique({ where: { id: jobId } });
-    if (!job) return null;
-    if (job.status !== "queued" && job.status !== "running") {
-      return { job, canceled: false };
-    }
-    const updated = await tx.renderJob.update({
-      where: { id: jobId },
-      data: {
-        status: "canceled",
-        stage: "canceled",
-        error: "Dibatalkan oleh pengguna.",
-        finishedAt: new Date(),
-      },
-    });
-    await tx.project.update({ where: { id: job.projectId }, data: { status: "draft" } });
-    return { job: updated, canceled: true };
-  });
+export async function cancelJob(jobId: string, dbInstance?: any) {
+  const d = D(dbInstance);
+  const job = await d.query.renderJobs.findFirst({ where: eq(renderJobs.id, jobId) });
+  if (!job) return null;
+  if (job.status !== "queued" && job.status !== "running") {
+    return { job, canceled: false };
+  }
+
+  const now = new Date().toISOString();
+  await d
+    .update(renderJobs)
+    .set({ status: "canceled", stage: "canceled", error: "Dibatalkan oleh pengguna.", finishedAt: now, updatedAt: now })
+    .where(eq(renderJobs.id, jobId));
+  await d.update(projects).set({ status: "draft", updatedAt: now }).where(eq(projects.id, job.projectId));
+
+  const updated = await d.query.renderJobs.findFirst({ where: eq(renderJobs.id, jobId) });
+  return { job: updated, canceled: true };
 }
 
-/** Called on worker startup: a crashed worker cannot leave a job stuck in `running`. */
-export async function resetStaleJobs(db: Db = defaultPrisma) {
-  return db.$transaction(async (tx) => {
-    const stale = await tx.renderJob.findMany({
-      where: { status: "running" },
-      select: { id: true, projectId: true },
-    });
-    for (const job of stale) {
-      await tx.renderJob.update({
-        where: { id: job.id },
-        data: {
-          status: "failed",
-          stage: "failed",
-          error: "Worker restarted before this job finished; please render again.",
-          finishedAt: new Date(),
-        },
-      });
-      await tx.project.update({ where: { id: job.projectId }, data: { status: "failed" } });
-    }
-    return { count: stale.length };
+export async function resetStaleJobs(dbInstance?: any) {
+  const d = D(dbInstance);
+  const stale = await d.query.renderJobs.findMany({
+    where: eq(renderJobs.status, "running"),
   });
+  const now = new Date().toISOString();
+  for (const job of stale) {
+    await d
+      .update(renderJobs)
+      .set({ status: "failed", stage: "failed", error: "Worker restarted before this job finished; please render again.", finishedAt: now, updatedAt: now })
+      .where(eq(renderJobs.id, job.id));
+    await d.update(projects).set({ status: "failed", updatedAt: now }).where(eq(projects.id, job.projectId));
+  }
+  return { count: stale.length };
 }
 
-/**
- * Fail abandoned `running` jobs whose progress heartbeat stopped updating.
- * Called on every worker poll so a job claimed just before a worker died cannot
- * stay stuck forever even if no restart happens immediately.
- */
-export async function failStaleRunningJobs(staleAfterMs = 10 * 60 * 1000, db: Db = defaultPrisma) {
-  const cutoff = new Date(Date.now() - staleAfterMs);
-  const stale = await db.renderJob.findMany({
-    where: { status: "running", updatedAt: { lt: cutoff } },
-    select: { id: true },
+export async function failStaleRunningJobs(staleAfterMs = 10 * 60 * 1000, dbInstance?: any) {
+  const d = D(dbInstance);
+  const cutoff = new Date(Date.now() - staleAfterMs).toISOString();
+  const stale = await d.query.renderJobs.findMany({
+    where: and(eq(renderJobs.status, "running"), lt(renderJobs.updatedAt, cutoff)),
   });
   for (const job of stale) {
-    await failJob(job.id, "Render berhenti tanpa progres; silakan render ulang.", db);
+    await failJob(job.id, "Render berhenti tanpa progres; silakan render ulang.", dbInstance);
   }
   return stale.length;
 }
 
-/**
- * Fail `queued` jobs that no worker picked up within the timeout while the
- * queue is otherwise idle. This prevents a stopped worker from leaving the
- * Render button disabled forever. Queued jobs waiting behind an active running
- * job are left alone because the worker is clearly alive.
- */
-export async function failStaleQueuedJobs(staleAfterMs = 2 * 60 * 1000, db: Db = defaultPrisma) {
-  const running = await db.renderJob.count({ where: { status: "running" } });
-  if (running > 0) return 0;
-  const cutoff = new Date(Date.now() - staleAfterMs);
-  const stale = await db.renderJob.findMany({
-    where: { status: "queued", createdAt: { lt: cutoff } },
-    select: { id: true },
+export async function failStaleQueuedJobs(staleAfterMs = 2 * 60 * 1000, dbInstance?: any) {
+  const d = D(dbInstance);
+  const running = await d.query.renderJobs.findMany({
+    where: eq(renderJobs.status, "running"),
+  });
+  if (running.length > 0) return 0;
+
+  const cutoff = new Date(Date.now() - staleAfterMs).toISOString();
+  const stale = await d.query.renderJobs.findMany({
+    where: and(eq(renderJobs.status, "queued"), lt(renderJobs.createdAt, cutoff)),
   });
   for (const job of stale) {
-    await failJob(
-      job.id,
-      "Antrean tidak diproses worker; jalankan npm run worker lalu render ulang.",
-      db,
-    );
+    await failJob(job.id, "Antrean tidak diproses worker; jalankan npm run worker lalu render ulang.", dbInstance);
   }
   return stale.length;
 }
 
-/**
- * Safety net used by the web app's health poll (and available to the worker) so
- * abandoned jobs never block the UI indefinitely, even when no worker is alive.
- */
-export async function recoverStaleJobs(db: Db = defaultPrisma) {
-  const running = await failStaleRunningJobs(undefined, db);
-  const queued = await failStaleQueuedJobs(undefined, db);
+export async function recoverStaleJobs(dbInstance?: any) {
+  const running = await failStaleRunningJobs(undefined, dbInstance);
+  const queued = await failStaleQueuedJobs(undefined, dbInstance);
   return { running, queued };
 }
 
-export async function getJob(jobId: string, db: Db = defaultPrisma) {
-  return db.renderJob.findUnique({ where: { id: jobId } });
+export async function getJob(jobId: string, dbInstance?: any) {
+  const d = D(dbInstance);
+  return d.query.renderJobs.findFirst({ where: eq(renderJobs.id, jobId) });
 }
 
-export async function listJobsForProject(projectId: string, db: Db = defaultPrisma) {
-  return db.renderJob.findMany({
-    where: { projectId },
-    orderBy: { createdAt: "desc" },
+export async function listJobsForProject(projectId: string, dbInstance?: any) {
+  const d = D(dbInstance);
+  return d.query.renderJobs.findMany({
+    where: eq(renderJobs.projectId, projectId),
+    orderBy: desc(renderJobs.createdAt),
   });
 }

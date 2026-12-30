@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import type { PrismaClient } from "../../../generated/prisma/client";
-import { prisma as defaultPrisma } from "../db";
-import { assertJobRunning, completeJob, failJob, JobCanceledError, updateJobProgress } from "../jobs/queue";
+
+
+
+import { JobCanceledError } from "../jobs/queue";
 import { burnSubtitles, concatVideos, createGapVideo, mixAudio, type SfxTrack } from "../media/ffmpeg";
 import { clampAudioVolume } from "../media/audio-settings";
 import { getResolution, normalizeRenderQuality } from "../media/resolution";
@@ -17,8 +18,9 @@ import { resolveMusicFileForStyle, resolveSfxFileForStyle } from "../styles/asse
 import { clampSpeechSettings } from "../media/voice-settings";
 import type { TTSProviderName } from "../tts";
 import { synthesizeSceneSpeech } from "../tts";
-import { getPronunciations } from "../tts/pronunciation-store";
+
 import { storyboardFromDb } from "../storyboard/project";
+import { createDrizzleAdapter, type RenderDbAdapter } from "./db-adapter";
 
 const ROOT = process.cwd();
 const TEMP_ROOT = "/tmp/gerakkata";
@@ -34,21 +36,21 @@ export function resolveSfxFile(cue: string): string | undefined {
  * All intermediate files live under /tmp/gerakkata; only the final MP4 is copied
  * into $HOME/storage/renders.
  */
-export async function processRenderJob(jobId: string, db: PrismaClient = defaultPrisma): Promise<string> {
-  const job = await db.renderJob.findUnique({ where: { id: jobId } });
+export async function processRenderJob(jobId: string, adapter?: RenderDbAdapter): Promise<string> {
+  const db = adapter ?? createDrizzleAdapter();
+  const job = await db.getJob(jobId);
   if (!job) throw new Error(`RenderJob not found: ${jobId}`);
-  const project = await db.project.findUnique({
-    where: { id: job.projectId },
-    include: { scenes: { orderBy: { order: "asc" } } },
-  });
+  const project = await db.getProject(job.projectId);
   if (!project) throw new Error(`Project not found: ${job.projectId}`);
+  const projectScenes = await db.getScenes(job.projectId);
+  (project as any).scenes = projectScenes;
 
   const logs: string[] = [];
   let workDir: string | null = null;
   let copiedFinalPath: string | null = null;
   const log = async (stage: "tts" | "render_scenes" | "compose" | "finalize", progress: number, message: string) => {
     logs.push(message);
-    const updated = await updateJobProgress(jobId, stage, progress, db, { lines: logs.slice(-20) });
+    const updated = await db.updateProgress(jobId, stage, progress, { lines: logs.slice(-20) });
     if (updated.count === 0) throw new JobCanceledError();
     console.log(`[worker] ${jobId} ${progress}% ${message}`);
   };
@@ -62,7 +64,7 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
     const musicVolume = clampAudioVolume(project.musicVolume, 0.18);
     const sfxVolume = clampAudioVolume(project.sfxVolume, 0.45);
     const speech = clampSpeechSettings(project);
-    const pronunciations = await getPronunciations(db);
+    const pronunciations = await db.getPronunciations();
     workDir = path.join(TEMP_ROOT, "jobs", jobId);
     fs.rmSync(workDir, { recursive: true, force: true });
     fs.mkdirSync(workDir, { recursive: true });
@@ -98,18 +100,15 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
           setTimeout(() => reject(new Error(`TTS timeout untuk scene ${i + 1}`)), 150_000),
         ),
       ]);
-      await assertJobRunning(jobId, db);
+      await db.assertRunning(jobId);
       const audioPath = path.join(workDir, `voice-${i}.mp3`);
       fs.writeFileSync(audioPath, result.audio);
-      const dbScene = project.scenes.find((item) => item.order === i);
+      const dbScene = project.scenes.find((item: any) => item.order === i);
       if (dbScene) {
-        await db.scene.update({
-          where: { id: dbScene.id },
-          data: {
-            durationMs: result.durationMs,
-            audioPath,
-            wordTimings: result.wordTimings as object,
-          },
+        await db.updateScene(dbScene.id, {
+          durationMs: result.durationMs,
+          audioPath,
+          wordTimings: result.wordTimings,
         });
       }
       synthesized.push({
@@ -147,7 +146,7 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
     await log("render_scenes", 40, "Menggambar animasi tiap scene dengan HyperFrames (1 worker)...");
     const segments: string[] = [];
     for (let i = 0; i < storyboard.scenes.length; i++) {
-      await assertJobRunning(jobId, db);
+      await db.assertRunning(jobId);
       const timing = timeline.scenes[i];
       const segmentPath = path.join(workDir, `scene-${i}.mp4`);
       const sceneWorkDir = path.join(workDir, `scene-${i}`);
@@ -232,7 +231,7 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
       outputPath: tempFinal,
     });
 
-    await assertJobRunning(jobId, db);
+    await db.assertRunning(jobId);
     const filename = `${jobId}.mp4`;
     const rendersDir = path.join(ROOT, "storage", "renders");
     fs.mkdirSync(rendersDir, { recursive: true });
@@ -246,10 +245,10 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
       { encoding: "utf8" },
     ).trim();
     await log("finalize", 98, `MP4 siap (${(fs.statSync(finalPath).size / 1024).toFixed(1)} KB), probe: ${probe.replaceAll("\n", " / ")}`);
-    await completeJob(jobId, filename, db);
+    await db.complete(jobId, filename);
     return filename;
   } catch (error) {
-    const current = await db.renderJob.findUnique({ where: { id: jobId }, select: { status: true } });
+    const current = await db.getJobStatus(jobId).then(s => s ? { status: s } : null);
     if (error instanceof JobCanceledError || current?.status === "canceled") {
       // A canceled job must not leave a final MP4 behind or be marked failed.
       if (copiedFinalPath && current?.status !== "done") {
@@ -259,7 +258,7 @@ export async function processRenderJob(jobId: string, db: PrismaClient = default
     }
     const message = error instanceof Error ? error.message : String(error);
     logs.push(`Gagal: ${message}`);
-    await failJob(jobId, message, db);
+    await db.fail(jobId, message);
     throw error;
   } finally {
     if (workDir) fs.rmSync(workDir, { recursive: true, force: true });
