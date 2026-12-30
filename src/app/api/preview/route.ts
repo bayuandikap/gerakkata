@@ -26,6 +26,9 @@ export async function POST(request: Request) {
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
     });
   } catch (error) {
-    return apiError(error, 400);
+    return new NextResponse(
+      `<!doctype html><html><body style="margin:0;display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;color:#666;font-size:12px;">Pratinjau akan muncul setelah isian lengkap.</body></html>`,
+      { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
+    );
   }
 }

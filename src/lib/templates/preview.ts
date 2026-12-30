@@ -19,8 +19,15 @@ export interface ScenePreviewInput {
  * produce an escaped standalone HTML preview that loops its GSAP timeline.
  */
 export function buildScenePreviewHtml(input: ScenePreviewInput): string {
-  const aspectRatio = AspectRatioSchema.parse(input.aspectRatio);
-  const scene = SceneSchema.parse({
+  const placeholder = `<!doctype html><html><body style="margin:0;display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;color:#666;font-size:12px;">Pratinjau akan muncul setelah isian lengkap.</body></html>`;
+  let aspectRatio: "9:16" | "16:9";
+  try {
+    aspectRatio = AspectRatioSchema.parse(input.aspectRatio);
+  } catch {
+    aspectRatio = "9:16";
+  }
+  try {
+  const parsed = SceneSchema.safeParse({
     id: "scene-1",
     narration: "Pratinjau tampilan adegan.",
     templateId: input.templateId,
@@ -29,6 +36,10 @@ export function buildScenePreviewHtml(input: ScenePreviewInput): string {
     sfxCue: "none",
     ...(input.image !== undefined && input.image !== null ? { image: input.image } : {}),
   });
+  if (!parsed.success) {
+    return `<!doctype html><html><body style="margin:0;display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;color:#666;font-size:12px;">Pratinjau akan muncul setelah isian lengkap.</body></html>`;
+  }
+  const scene = parsed.data;
   // Preview at the exact CSS pixel size shown in the editor card (9:16 = 216x384, 16:9 = 320x180).
   const { width, height } =
     aspectRatio === "16:9" ? { width: 320, height: 180 } : { width: 216, height: 384 };
@@ -45,4 +56,7 @@ export function buildScenePreviewHtml(input: ScenePreviewInput): string {
   });
   const loopScript = `<script>(function(){function start(){var tl=window.__timelines&&window.__timelines.main;if(!tl)return;tl.repeat(-1);tl.repeatDelay(1.4);tl.play(0);}if(document.readyState==="complete")start();else window.addEventListener("load",start);})();</script>`;
   return html.replace("</body>", `${loopScript}\n</body>`);
+  } catch {
+    return placeholder;
+  }
 }

@@ -1,5 +1,18 @@
 import { sql } from "drizzle-orm";
-import { integer, sqliteTable, text, real } from "drizzle-orm/sqlite-core";
+import { integer, sqliteTable, text, real, customType } from "drizzle-orm/sqlite-core";
+
+export const jsonText = customType<{ data: any; driverData: string }>({
+  dataType() { return "text"; },
+  toDriver(value) { if (value == null) return null as any; return JSON.stringify(value); },
+  fromDriver(value) {
+    if (value == null) return null;
+    try {
+      return JSON.parse(value as string);
+    } catch {
+      return value;
+    }
+  },
+});
 
 export const projects = sqliteTable("Project", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -31,7 +44,7 @@ export const scenes = sqliteTable("Scene", {
   templateId: text("templateId").notNull(),
   visualParams: text("visualParams").notNull(), // JSON
   sfxCue: text("sfxCue").notNull().default("none"),
-  image: text("image"),
+  image: jsonText("image"),
   durationMs: integer("durationMs"),
   audioPath: text("audioPath"),
   wordTimings: text("wordTimings"), // JSON

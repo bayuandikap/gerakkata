@@ -200,15 +200,39 @@ export const OutroSceneSchema = z
   })
   .strict();
 
-export const SceneSchema = z.discriminatedUnion("templateId", [
-  TitleHookSceneSchema,
-  BulletListSceneSchema,
-  BigNumberSceneSchema,
-  ComparisonSceneSchema,
-  TimelineSceneSchema,
-  QuoteSceneSchema,
-  OutroSceneSchema,
-]);
+/** Parse a JSON-encoded field only when it is a string; never throw during Zod preprocess. */
+function parseJsonField(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+export const SceneSchema = z.preprocess(
+  (value) => {
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      const record = value as Record<string, unknown>;
+      return {
+        ...record,
+        onScreenText: parseJsonField(record.onScreenText),
+        visualParams: parseJsonField(record.visualParams),
+        image: parseJsonField(record.image),
+      };
+    }
+    return value;
+  },
+  z.discriminatedUnion("templateId", [
+    TitleHookSceneSchema,
+    BulletListSceneSchema,
+    BigNumberSceneSchema,
+    ComparisonSceneSchema,
+    TimelineSceneSchema,
+    QuoteSceneSchema,
+    OutroSceneSchema,
+  ]),
+);
 
 export const StoryboardSchema = z
   .object({

@@ -74,17 +74,41 @@ export const TEMPLATE_DEFAULT_TEXT: Record<string, Record<string, unknown>> = {
   outro: { headline: "Mulai hari ini", cta: "Coba sekarang" },
 };
 
-export function cloneRecord(input: Record<string, unknown>): Record<string, unknown> {
-  return JSON.parse(JSON.stringify(input)) as Record<string, unknown>;
+export function cloneRecord(input: unknown): Record<string, unknown> {
+  let value: unknown = input;
+  if (typeof input === "string") {
+    try {
+      value = JSON.parse(input);
+    } catch {
+      return {};
+    }
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+  try {
+    return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
 }
 
 export function normalizeVisualParams(
   templateId: string,
-  visualParams: Record<string, unknown>,
+  visualParams: unknown,
   theme: string,
 ): Record<string, unknown> {
+  let params: unknown = visualParams ?? {};
+  if (typeof visualParams === "string") {
+    try {
+      params = JSON.parse(visualParams);
+    } catch {
+      params = {};
+    }
+  }
+  const record = params && typeof params === "object" ? (params as Record<string, unknown>) : {};
   if (templateId === "title-hook") {
-    return { theme, layout: visualParams.layout === "left" ? "left" : "center" };
+    return { theme, layout: record.layout === "left" ? "left" : "center" };
   }
   return { theme };
 }

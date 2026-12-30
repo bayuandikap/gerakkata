@@ -195,28 +195,36 @@ export function renderComposition(options: RenderCompositionOptions): void {
   }
   const quality = normalizeRenderQuality(options.quality) === "full" ? "delivery" : "draft";
 
-  execFileSync(
-    process.execPath,
-    [
-      cliEntry,
-      "render",
-      "--composition",
-      "composition.html",
-      "--output",
-      options.outputPath,
-      "--workers",
-      "1",
-      "--no-browser-gpu",
-      "--low-memory-mode",
-      "--quality",
-      quality,
-      "--fps",
-      "30",
-      "--frames-cache-dir",
-      "/tmp/gerakkata-hf-cache",
-    ],
-    { cwd: options.workingDir, env, stdio: "pipe" },
-  );
+  const sceneTimeoutMs = Number(process.env.HYPERFRAMES_SCENE_TIMEOUT_MS ?? 300000);
+  try {
+    execFileSync(
+      process.execPath,
+      [
+        cliEntry,
+        "render",
+        "--composition",
+        "composition.html",
+        "--output",
+        options.outputPath,
+        "--workers",
+        "1",
+        "--no-browser-gpu",
+        "--low-memory-mode",
+        "--quality",
+        quality,
+        "--fps",
+        "30",
+        "--frames-cache-dir",
+        "/tmp/gerakkata-hf-cache",
+      ],
+      { cwd: options.workingDir, env, stdio: "pipe", timeout: sceneTimeoutMs, killSignal: "SIGKILL", maxBuffer: 10 * 1024 * 1024 },
+    );
+  } catch (error) {
+    if (error && (error as NodeJS.ErrnoException).code === "ETIMEDOUT") {
+      throw new Error(`HyperFrames render timed out after ${sceneTimeoutMs} ms`);
+    }
+    throw error;
+  }
 
   if (!fs.existsSync(options.outputPath)) {
     throw new Error(`HyperFrames finished without producing ${options.outputPath}`);

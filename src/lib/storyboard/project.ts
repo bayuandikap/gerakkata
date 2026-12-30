@@ -102,6 +102,27 @@ export interface DbScene {
   wordTimings: unknown;
 }
 
+function parseJsonField(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+function parseImageField(value: unknown): unknown {
+  if (value == null) return undefined;
+  if (typeof value === "string") {
+    try {
+      return JSON.parse(value);
+    } catch {
+      return undefined;
+    }
+  }
+  return value;
+}
+
 export function storyboardFromDb(project: DbProject, scenes: DbScene[]): Storyboard {
   return StoryboardSchema.parse({
     version: "1",
@@ -115,10 +136,10 @@ export function storyboardFromDb(project: DbProject, scenes: DbScene[]): Storybo
         id: `scene-${scene.order + 1}`,
         templateId: scene.templateId,
         narration: scene.narration,
-        onScreenText: scene.onScreenText,
-        visualParams: scene.visualParams,
+        onScreenText: parseJsonField(scene.onScreenText),
+        visualParams: parseJsonField(scene.visualParams),
         sfxCue: scene.sfxCue,
-        ...(scene.image ? { image: scene.image } : {}),
+        ...(parseImageField(scene.image) ? { image: parseImageField(scene.image) } : {}),
       })),
   });
 }

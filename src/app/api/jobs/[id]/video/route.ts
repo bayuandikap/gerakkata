@@ -1,7 +1,7 @@
+import { NextResponse } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
-import { Readable } from "node:stream";
-import { NextResponse } from "next/server";
+import { getFilesBucket } from "../../../../../lib/d1";
 import { db } from "../../../../../lib/db";
 import { renderJobs } from "../../../../../lib/db/schema";
 import { eq } from "drizzle-orm";
@@ -9,54 +9,43 @@ import { eq } from "drizzle-orm";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Stream a finished MP4 with HTTP Range support for HTML5 video preview. */
-export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
+export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const job = await db.query.renderJobs.findFirst({ where: eq(renderJobs.id, id) });
   if (!job || job.status !== "done" || !job.outputPath) {
-    return NextResponse.json({ error: "Video belum siap." }, { status: 404 });
+    return NextResponse.json({ error: "Video belum tersedia." }, { status: 404 });
   }
 
-  // Only serve files from the dedicated renders directory.
-  const rendersDir = path.resolve(process.cwd(), "storage", "renders");
-  const filePath = path.resolve(rendersDir, path.basename(job.outputPath));
-  if (!filePath.startsWith(`${rendersDir}${path.sep}`) || !fs.existsSync(filePath)) {
-    return NextResponse.json({ error: "Berkas video tidak ditemukan." }, { status: 404 });
-  }
-
-  const stat = fs.statSync(filePath);
-  const total = stat.size;
-  const range = request.headers.get("range");
-  const baseHeaders: Record<string, string> = {
-    "Content-Type": "video/mp4",
-    "Accept-Ranges": "bytes",
-    "Cache-Control": "private, max-age=3600",
-  };
-
-  if (range) {
-    const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
-    if (!match) {
-      return new NextResponse(null, { status: 416, headers: { "Content-Range": `bytes */${total}` } });
-    }
-    const start = match[1] ? Number.parseInt(match[1], 10) : 0;
-    const end = match[2] ? Math.min(Number.parseInt(match[2], 10), total - 1) : total - 1;
-    if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= total) {
-      return new NextResponse(null, { status: 416, headers: { "Content-Range": `bytes */${total}` } });
-    }
-    const stream = fs.createReadStream(filePath, { start, end });
-    return new NextResponse(Readable.toWeb(stream) as ReadableStream, {
-      status: 206,
+  const outputPath = job.outputPath;
+  if (outputPath.startsWith("r2:")) {
+    const key = outputPath.slice(3);
+    const bucket = getFilesBucket();
+    if (!bucket) return NextResponse.json({ error: "Storage tidak tersedia." }, { status: 500 });
+    const obj = await bucket.get(key);
+    if (!obj) return NextResponse.json({ error: "File tidak ditemukan." }, { status: 404 });
+    const body = await obj.arrayBuffer();
+    return new Response(body, {
       headers: {
-        ...baseHeaders,
-        "Content-Range": `bytes ${start}-${end}/${total}`,
-        "Content-Length": String(end - start + 1),
+        "Content-Type": "video/mp4",
+        "Content-Disposition": `attachment; filename="${id}.mp4"`,
+        "Cache-Control": "public, max-age=31536000, immutable",
       },
     });
   }
 
+  // Local fallback (dev).
+  const rendersDir = path.join(process.cwd(), "storage", "renders");
+  const filePath = path.resolve(rendersDir, path.basename(outputPath));
+  if (!fs.existsSync(filePath)) {
+    return NextResponse.json({ error: "File tidak ditemukan." }, { status: 404 });
+  }
+  const stat = fs.statSync(filePath);
   const stream = fs.createReadStream(filePath);
-  return new NextResponse(Readable.toWeb(stream) as ReadableStream, {
-    status: 200,
-    headers: { ...baseHeaders, "Content-Length": String(total) },
+  return new Response(stream as any, {
+    headers: {
+      "Content-Type": "video/mp4",
+      "Content-Length": String(stat.size),
+      "Content-Disposition": `attachment; filename="${path.basename(filePath)}"`,
+    },
   });
 }

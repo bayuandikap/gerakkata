@@ -91,27 +91,25 @@ describe("buildScenePreviewHtml", () => {
     }
   });
 
-  it("rejects invalid scene text with a Zod error", () => {
-    expect(() =>
-      buildScenePreviewHtml({
-        templateId: "bullet-list",
-        aspectRatio: "9:16",
-        onScreenText: { headline: "Poin", items: ["Hanya satu"] },
-        visualParams: { theme: "clean" },
-      }),
-    ).toThrow();
+  it("shows a placeholder for invalid scene text", () => {
+    const html = buildScenePreviewHtml({
+      templateId: "bullet-list",
+      aspectRatio: "9:16",
+      onScreenText: { headline: "Poin", items: ["Hanya satu"] },
+      visualParams: { theme: "clean" },
+    });
+    expect(html).toContain("Pratinjau akan muncul setelah isian lengkap.");
   });
 
-  it("rejects invalid image metadata with a Zod error", () => {
-    expect(() =>
-      buildScenePreviewHtml({
-        templateId: "quote",
-        aspectRatio: "9:16",
-        onScreenText: { quote: "Kutipan", author: "Penulis" },
-        visualParams: { theme: "clean" },
-        image: { query: "coffee", fileName: "../evil.jpg" },
-      }),
-    ).toThrow();
+  it("shows a placeholder for invalid image metadata", () => {
+    const html = buildScenePreviewHtml({
+      templateId: "quote",
+      aspectRatio: "9:16",
+      onScreenText: { quote: "Kutipan", author: "Penulis" },
+      visualParams: { theme: "clean" },
+      image: { query: "coffee", fileName: "../evil.jpg" },
+    });
+    expect(html).toContain("Pratinjau akan muncul setelah isian lengkap.");
   });
 
 });
@@ -147,10 +145,9 @@ describe("preview API routes", () => {
         }),
       }),
     );
-    expect(bad.status).toBe(400);
-    const payload = (await bad.json()) as { error: string; issues?: string[] };
-    expect(payload.error).toBeTruthy();
-    expect(payload.issues?.length).toBeGreaterThan(0);
+    expect(bad.status).toBe(200);
+    const badHtml = await bad.text();
+    expect(badHtml).toContain("Pratinjau akan muncul setelah isian lengkap.");
   });
 
   it("serves the pinned local GSAP bundle", async () => {

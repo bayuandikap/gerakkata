@@ -39,6 +39,29 @@ function serializeJob(job: JobRecord): JobDto {
   };
 }
 
+/** Parse a JSON-encoded field without throwing; invalid strings pass through. */
+function parseJsonField(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+/** Parse an image field without throwing; invalid strings become null. */
+function parseImageField(value: unknown): unknown {
+  if (value == null) return null;
+  if (typeof value === "string") {
+    try {
+      return JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  return value;
+}
+
 /** Shape shared by project API routes and the client editor. */
 export function serializeProject(project: {
   id: string;
@@ -100,11 +123,11 @@ export function serializeProject(project: {
         id: scene.id,
         order: scene.order,
         narration: scene.narration,
-        onScreenText: scene.onScreenText,
+        onScreenText: parseJsonField(scene.onScreenText),
         templateId: scene.templateId,
-        visualParams: scene.visualParams,
+        visualParams: parseJsonField(scene.visualParams),
         sfxCue: scene.sfxCue,
-        image: scene.image ?? null,
+        image: parseImageField(scene.image),
         durationMs: scene.durationMs,
         wordTimings: scene.wordTimings,
       })),

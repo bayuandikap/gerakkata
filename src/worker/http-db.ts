@@ -3,16 +3,31 @@ import "dotenv/config";
 const APP_URL = (process.env.APP_URL ?? "http://localhost:8080").replace(/\/$/, "");
 
 async function call(action: string, params: Record<string, any> = {}): Promise<any> {
-  const res = await fetch(`${APP_URL}/api/worker`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action, ...params }),
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Worker API ${action} failed: ${res.status} ${text}`);
+  const maxAttempts = 4;
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const res = await fetch(`${APP_URL}/api/worker`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, ...params }),
+      });
+      if (res.ok) return res.json();
+      const text = await res.text();
+      // Retry server errors; client errors are final.
+      if (res.status >= 500 && attempt < maxAttempts) {
+        lastError = new Error(`Worker API ${action} failed: ${res.status} ${text}`);
+        await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+        continue;
+      }
+      throw new Error(`Worker API ${action} failed: ${res.status} ${text}`);
+    } catch (error) {
+      lastError = error;
+      if (attempt >= maxAttempts) break;
+      await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+    }
   }
-  return res.json();
+  throw (lastError instanceof Error ? lastError : new Error(String(lastError)));
 }
 
 export const httpDb = {

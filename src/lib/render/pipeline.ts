@@ -11,7 +11,6 @@ import { getResolution, normalizeRenderQuality } from "../media/resolution";
 import { generateWordHighlightAss } from "../media/subtitles";
 import { buildSceneTimeline, buildWordTimeline, type WordTiming } from "../media/timing";
 import { renderComposition } from "../templates/render-html";
-import { fetchRelatedImage, resolveImagePath, writeFallbackImage } from "../media/images";
 import { renderStoryboardSceneHtml } from "../templates/scene-html";
 import { getStyle } from "../styles/registry";
 import { resolveMusicFileForStyle, resolveSfxFileForStyle } from "../styles/assets";
@@ -20,7 +19,6 @@ import type { TTSProviderName } from "../tts";
 import { synthesizeSceneSpeech } from "../tts";
 
 import { storyboardFromDb } from "../storyboard/project";
-import { enrichScenesWithImages } from "../images/resolve";
 import { copySceneImageToWorkingDir } from "../images/storage";
 import { createDrizzleAdapter, type RenderDbAdapter } from "./db-adapter";
 
@@ -72,20 +70,7 @@ export async function processRenderJob(jobId: string, adapter?: RenderDbAdapter)
     fs.mkdirSync(workDir, { recursive: true });
 
     const provider = (process.env.TTS_PROVIDER ?? "auto") as TTSProviderName;
-    await log("tts", 4, "Menyiapkan gambar topik untuk tiap scene...");
-    const enrichedScenes = await enrichScenesWithImages(storyboard.scenes, storyboard.title, {
-      concurrency: 2,
-      searchTimeoutMs: 4_000,
-      downloadTimeoutMs: 6_000,
-    });
-    storyboard = { ...storyboard, scenes: enrichedScenes };
-    for (let i = 0; i < enrichedScenes.length; i++) {
-      const dbScene = project.scenes.find((item: any) => item.order === i);
-      const image = enrichedScenes[i].image;
-      if (dbScene && image && JSON.stringify(dbScene.image ?? null) !== JSON.stringify(image)) {
-        await db.updateScene(dbScene.id, { image });
-      }
-    }
+    await log("tts", 4, "Menyiapkan render (gambar scene opsional)...");
     await db.assertRunning(jobId);
     await log(
       "tts",
@@ -169,25 +154,13 @@ export async function processRenderJob(jobId: string, adapter?: RenderDbAdapter)
       const sceneDir = path.join(workDir, `scene-${i}`);
       fs.mkdirSync(sceneDir, { recursive: true });
       const imageSrc = copySceneImageToWorkingDir(storyboard.scenes[i].image, sceneDir);
-      if (!imageSrc) {
-        const sceneImageDest = path.join(sceneDir, "scene-image.jpg");
-        const imageQuery = [
-          storyboard.title,
-          (storyboard.scenes[i].onScreenText as { headline?: string })?.headline,
-          storyboard.scenes[i].narration?.slice(0, 80),
-        ]
-          .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
-          .join(" ");
-        const hasImage = await fetchRelatedImage(imageQuery, sceneImageDest);
-        if (!hasImage) writeFallbackImage(sceneImageDest);
-      }
       renderComposition({
         workingDir: sceneDir,
         html: renderStoryboardSceneHtml(storyboard.scenes[i], {
           width,
           height,
           durationSec: (timing.durationMs + 60) / 1000,
-          imageSrc: imageSrc ?? "scene-image.jpg",
+          imageSrc: imageSrc,
         }),
         outputPath: segmentPath,
         width,
@@ -254,8 +227,24 @@ export async function processRenderJob(jobId: string, adapter?: RenderDbAdapter)
       { encoding: "utf8" },
     ).trim();
     await log("finalize", 98, `MP4 siap (${(fs.statSync(finalPath).size / 1024).toFixed(1)} KB), probe: ${probe.replaceAll("\n", " / ")}`);
-    await db.complete(jobId, filename);
-    return filename;
+    // Upload the rendered MP4 to the web app (R2 or local) so it can be downloaded.
+    const appUrl = (process.env.APP_URL ?? "http://localhost:8080").replace(/\/$/, "");
+    let storageKey = filename;
+    try {
+      const fileBuffer = fs.readFileSync(finalPath);
+      const form = new FormData();
+      form.append("file", new Blob([fileBuffer], { type: "video/mp4" }), filename);
+      const uploadRes = await fetch(`${appUrl}/api/jobs/${jobId}/upload-video`, { method: "POST", body: form });
+      if (uploadRes.ok) {
+        const data = await uploadRes.json();
+        if (data?.r2 && data?.key) storageKey = `r2:${data.key}`;
+        else if (data?.key) storageKey = data.key;
+      }
+    } catch (uploadError) {
+      console.warn("Video upload failed, keeping local path:", uploadError);
+    }
+    await db.complete(jobId, storageKey);
+    return storageKey;
   } catch (error) {
     const current = await db.getJobStatus(jobId).then(s => s ? { status: s } : null);
     if (error instanceof JobCanceledError || current?.status === "canceled") {
@@ -267,7 +256,15 @@ export async function processRenderJob(jobId: string, adapter?: RenderDbAdapter)
     }
     const message = error instanceof Error ? error.message : String(error);
     logs.push(`Gagal: ${message}`);
-    await db.fail(jobId, message);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await db.fail(jobId, message);
+        break;
+      } catch (failError) {
+        if (attempt === 2) console.error(`[worker] failed to mark job ${jobId} as failed:`, failError);
+        await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+      }
+    }
     throw error;
   } finally {
     if (workDir) fs.rmSync(workDir, { recursive: true, force: true });
