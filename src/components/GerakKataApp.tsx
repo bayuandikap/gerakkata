@@ -176,6 +176,16 @@ async function apiFetch<T>(url: string, init?: ApiInit): Promise<T> {
   return data;
 }
 
+async function readApiError(response: Response, fallback: string): Promise<Error> {
+  try {
+    const data = (await response.json()) as { error?: string };
+    if (typeof data.error === "string" && data.error.trim()) return new Error(data.error);
+  } catch {
+    // Fall back to the caller-provided message when the body is not JSON.
+  }
+  return new Error(fallback);
+}
+
 function withJob(project: ProjectDto, job: JobDto): ProjectDto {
   const exists = project.recentJobs.some((item) => item.id === job.id);
   const recentJobs = exists
@@ -236,6 +246,10 @@ export default function GerakKataApp() {
   const [notice, setNotice] = useState<string | null>(null);
   const [pollError, setPollError] = useState<string | null>(null);
   const [health, setHealth] = useState<{ queued: number; running: number } | null>(null);
+  const [generatingImageIndex, setGeneratingImageIndex] = useState<number | null>(null);
+  const [downloadingImageIndex, setDownloadingImageIndex] = useState<number | null>(null);
+  const [uploadingImageIndex, setUploadingImageIndex] = useState<number | null>(null);
+  const [imagePreview, setImagePreview] = useState<{ sceneNumber: number; filename: string } | null>(null);
   const dirty = isDraftDirty(active, title, editable, {
     musicVolume,
     sfxVolume,
@@ -279,6 +293,7 @@ export default function GerakKataApp() {
     setScenePauseMs(project.scenePauseMs ?? DEFAULT_SCENE_PAUSE_MS);
     setMusicVolume(project.musicVolume ?? DEFAULT_MUSIC_VOLUME);
     setSfxVolume(project.sfxVolume ?? DEFAULT_SFX_VOLUME);
+    setImagePreview(null);
     setError(null);
     setNotice(null);
   }, []);
@@ -331,6 +346,15 @@ export default function GerakKataApp() {
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [dirty]);
+
+  useEffect(() => {
+    if (!imagePreview) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setImagePreview(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [imagePreview]);
 
   // Keep the queue badge fresh while jobs are created or processed elsewhere.
   useEffect(() => {
@@ -508,20 +532,48 @@ export default function GerakKataApp() {
     setEditable((prev) => prev.map((scene, i) => (i === index ? { ...scene, ...patch } : scene)));
   }
 
-  const [generatingImageIndex, setGeneratingImageIndex] = useState<number | null>(null);
-  const [downloadingImageIndex, setDownloadingImageIndex] = useState<number | null>(null);
-
   async function handleSceneImageUpload(index: number, file: File | null) {
     if (!file) return;
+    setError(null);
+    setNotice(null);
+    setUploadingImageIndex(index);
     try {
       const form = new FormData();
       form.append("file", file);
-      const response = await fetch("/api/images", { method: "POST", body: form });
-      if (!response.ok) throw new Error("upload failed");
+      const response = await fetch("/api/images", {
+        method: "POST",
+        headers: NGROK_HEADERS,
+        body: form,
+      });
+      if (!response.ok) {
+        throw await readApiError(response, `Unggah gambar gagal (${response.status}).`);
+      }
       const data = (await response.json()) as { filename?: string };
-      if (data.filename) updateScene(index, { image: data.filename });
+      if (!data.filename) throw new Error("Unggah gambar gagal.");
+      updateScene(index, { image: data.filename });
+    } catch (err) {
+      setError((err as Error).message || "Unggah gambar gagal.");
+    } finally {
+      setUploadingImageIndex(null);
+    }
+  }
+
+  async function handleRemoveSceneImage(index: number) {
+    const filename = editable[index]?.image;
+    if (!filename) return;
+    const stillUsed = editable.some((scene, i) => i !== index && scene.image === filename);
+    setImagePreview((current) =>
+      current && current.filename === filename && current.sceneNumber === index + 1 ? null : current,
+    );
+    updateScene(index, { image: undefined });
+    if (stillUsed) return;
+    try {
+      await fetch(`/api/images/${encodeURIComponent(filename)}`, {
+        method: "DELETE",
+        headers: NGROK_HEADERS,
+      });
     } catch {
-      setError("Unggah gambar gagal.");
+      // The scene reference is already removed; stored-file cleanup is best-effort.
     }
   }
 
@@ -535,18 +587,23 @@ export default function GerakKataApp() {
       setError("Isi judul atau narasi scene dulu.");
       return;
     }
+    setError(null);
+    setNotice(null);
     setDownloadingImageIndex(index);
     try {
       const response = await fetch("/api/images/download", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...NGROK_HEADERS },
         body: JSON.stringify({ query: imageQuery }),
       });
-      if (!response.ok) throw new Error("download failed");
+      if (!response.ok) {
+        throw await readApiError(response, "Unduh gambar otomatis gagal. Coba lagi atau buat gambar AI.");
+      }
       const data = (await response.json()) as { filename?: string };
-      if (data.filename) updateScene(index, { image: data.filename });
-    } catch {
-      setError("Unduh gambar otomatis gagal. Coba lagi atau buat gambar AI.");
+      if (!data.filename) throw new Error("Unduh gambar otomatis gagal. Coba lagi atau buat gambar AI.");
+      updateScene(index, { image: data.filename });
+    } catch (err) {
+      setError((err as Error).message || "Unduh gambar otomatis gagal. Coba lagi atau buat gambar AI.");
     } finally {
       setDownloadingImageIndex(null);
     }
@@ -562,18 +619,23 @@ export default function GerakKataApp() {
       setError("Isi judul atau narasi scene dulu.");
       return;
     }
+    setError(null);
+    setNotice(null);
     setGeneratingImageIndex(index);
     try {
       const response = await fetch("/api/images/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...NGROK_HEADERS },
         body: JSON.stringify({ prompt }),
       });
-      if (!response.ok) throw new Error("generate failed");
+      if (!response.ok) {
+        throw await readApiError(response, "Buat gambar AI gagal. Coba lagi nanti.");
+      }
       const data = (await response.json()) as { filename?: string };
-      if (data.filename) updateScene(index, { image: data.filename });
-    } catch {
-      setError("Buat gambar AI gagal. Coba lagi nanti.");
+      if (!data.filename) throw new Error("Buat gambar AI gagal. Coba lagi nanti.");
+      updateScene(index, { image: data.filename });
+    } catch (err) {
+      setError((err as Error).message || "Buat gambar AI gagal. Coba lagi nanti.");
     } finally {
       setGeneratingImageIndex(null);
     }
@@ -1704,41 +1766,74 @@ export default function GerakKataApp() {
 
 
                         <div className="mt-3 rounded-lg border border-slate-700 bg-slate-950/60 p-3">
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-xs font-semibold text-slate-300">Gambar scene (opsional)</span>
                             {scene.image && (
-                              <button
-                                type="button"
-                                onClick={() => updateScene(index, { image: undefined })}
-                                disabled={editLocked}
-                                className="text-[11px] text-rose-300 hover:text-rose-200 disabled:opacity-40"
-                              >
-                                Hapus
-                              </button>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setImagePreview({ sceneNumber: index + 1, filename: scene.image as string })
+                                  }
+                                  className="rounded-md border border-slate-600 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:border-sky-400 hover:text-sky-200"
+                                >
+                                  Pratinjau
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleRemoveSceneImage(index)}
+                                  disabled={editLocked}
+                                  className="rounded-md border border-rose-500/40 px-2 py-1 text-[11px] font-semibold text-rose-300 hover:border-rose-400 hover:text-rose-200 disabled:opacity-40"
+                                >
+                                  Hapus gambar
+                                </button>
+                              </div>
                             )}
                           </div>
-                          <div className="mt-2 flex items-center gap-3">
+                          <div className="mt-2 flex flex-wrap items-center gap-3">
                             {scene.image ? (
-                              <img
-                                src={`/api/images/${scene.image}`}
-                                alt="Gambar scene"
-                                className="h-16 w-16 rounded-md object-cover border border-slate-700"
-                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setImagePreview({ sceneNumber: index + 1, filename: scene.image as string })
+                                }
+                                title="Perbesar pratinjau gambar"
+                                aria-label={`Pratinjau gambar scene ${index + 1}`}
+                                className="group relative flex-none overflow-hidden rounded-md border border-slate-700 focus:border-sky-400 focus:outline-none"
+                              >
+                                <img
+                                  src={`/api/images/${encodeURIComponent(scene.image)}`}
+                                  alt={`Gambar scene ${index + 1}`}
+                                  className="h-16 w-16 object-cover transition group-hover:opacity-80"
+                                />
+                              </button>
                             ) : (
-                              <div className="flex h-16 w-16 items-center justify-center rounded-md border border-dashed border-slate-700 text-[10px] text-slate-500">
+                              <div className="flex h-16 w-16 flex-none items-center justify-center rounded-md border border-dashed border-slate-700 text-[10px] text-slate-500">
                                 Belum ada
                               </div>
                             )}
-                            <input
-                              type="file"
-                              accept="image/*"
-                              disabled={editLocked}
-                              onChange={(e) => handleSceneImageUpload(index, e.target.files?.[0] ?? null)}
-                              className="text-xs text-slate-300 file:mr-2 file:rounded-md file:border-0 file:bg-slate-700 file:px-2 file:py-1 file:text-xs file:text-slate-100"
-                            />
+                            <label
+                              className={`inline-flex cursor-pointer items-center rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-sky-400 ${
+                                editLocked || uploadingImageIndex === index ? "cursor-not-allowed opacity-40" : ""
+                              }`}
+                            >
+                              {uploadingImageIndex === index ? "Mengunggah..." : "Unggah gambar"}
+                              <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp,image/gif"
+                                disabled={editLocked || uploadingImageIndex === index}
+                                aria-label={`Unggah gambar scene ${index + 1}`}
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0] ?? null;
+                                  e.target.value = "";
+                                  void handleSceneImageUpload(index, file);
+                                }}
+                                className="sr-only"
+                              />
+                            </label>
                             <button
                               type="button"
-                              onClick={() => handleDownloadSceneImage(index)}
+                              onClick={() => void handleDownloadSceneImage(index)}
                               disabled={editLocked || downloadingImageIndex === index}
                               className="rounded-md border border-emerald-500/60 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-40"
                             >
@@ -1746,13 +1841,16 @@ export default function GerakKataApp() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleGenerateSceneImage(index)}
+                              onClick={() => void handleGenerateSceneImage(index)}
                               disabled={editLocked || generatingImageIndex === index}
                               className="rounded-md border border-sky-500/60 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/20 disabled:opacity-40"
                             >
                               {generatingImageIndex === index ? "Membuat..." : "Buat gambar AI"}
                             </button>
                           </div>
+                          <p className="mt-2 text-[10px] text-slate-500">
+                            Unggah JPG, PNG, WebP, atau GIF (maks. 5 MB). Gambar dipakai di pratinjau langsung dan hasil render.
+                          </p>
                         </div>
 
                         <ScenePreview
@@ -1958,6 +2056,40 @@ export default function GerakKataApp() {
           )}
         </div>
       </div>
+      {imagePreview && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Pratinjau gambar scene ${imagePreview.sceneNumber}`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
+          onClick={() => setImagePreview(null)}
+        >
+          <div
+            className="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
+              <h2 className="text-sm font-bold text-slate-100">
+                Pratinjau gambar scene {imagePreview.sceneNumber}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setImagePreview(null)}
+                className="rounded-md border border-slate-700 px-2.5 py-1 text-xs font-semibold text-slate-300 hover:border-slate-500 hover:text-slate-100"
+              >
+                Tutup
+              </button>
+            </div>
+            <div className="flex max-h-[75vh] items-center justify-center bg-black p-3">
+              <img
+                src={`/api/images/${encodeURIComponent(imagePreview.filename)}`}
+                alt={`Pratinjau gambar scene ${imagePreview.sceneNumber}`}
+                className="max-h-[70vh] w-auto max-w-full object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
       <footer className="mt-10 border-t border-slate-800 pt-5 text-center text-[11px] text-slate-500">
         Teknik &amp; inspirasi gaya visual: <a href="https://github.com/lemomo-ai/lemo-opuscar" target="_blank" rel="noopener noreferrer" className="underline hover:text-slate-300">Lemo-Opuscar oleh Lemomo (LemoLab)</a> — kode MIT; dokumen CC BY-NC tidak disalin.
         {" "}Lihat <code>THIRD_PARTY.md</code> untuk atribusi lengkap.

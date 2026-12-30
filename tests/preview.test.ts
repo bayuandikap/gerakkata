@@ -46,6 +46,18 @@ describe("buildScenePreviewHtml", () => {
     }
   });
 
+  it("injects an escaped scene image into the preview", () => {
+    const html = buildScenePreviewHtml({
+      templateId: "title-hook",
+      aspectRatio: "9:16",
+      onScreenText: { headline: "Dengan gambar" },
+      visualParams: { theme: "clean", layout: "center" },
+      imageSrc: "http://localhost/api/images/upload.png?x=\"onerror",
+    });
+    expect(html).toContain('class="gerakkata-scene-image"');
+    expect(html).toContain('src="http://localhost/api/images/upload.png?x=&quot;onerror"');
+  });
+
   it("rejects invalid scene text with a Zod error", () => {
     expect(() =>
       buildScenePreviewHtml({

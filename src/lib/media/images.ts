@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -272,7 +273,85 @@ export function getImageDir(): string {
 
 /** Resolve a stored image filename to its full path, guarding against traversal. */
 export function resolveImagePath(filename: string): string {
-  return path.join(getImageDir(), path.basename(filename));
+  const dir = path.resolve(getImageDir());
+  const base = path.basename(filename);
+  if (!base || base === "." || base === ".." || base.includes("\0")) {
+    return path.join(dir, "__invalid__");
+  }
+  const resolved = path.resolve(dir, base);
+  if (path.dirname(resolved) !== dir) {
+    return path.join(dir, "__invalid__");
+  }
+  return resolved;
+}
+
+export const MAX_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024;
+export type SupportedImageFormat = "jpg" | "png" | "webp" | "gif";
+
+export class ImageUploadError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ImageUploadError";
+  }
+}
+
+/** Detect the real image format from magic bytes instead of trusting a file name. */
+export function detectImageFormat(buffer: Uint8Array): SupportedImageFormat | null {
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return "jpg";
+  }
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return "png";
+  }
+  if (buffer.length >= 6) {
+    const header = Buffer.from(buffer.subarray(0, 6)).toString("ascii");
+    if (header === "GIF87a" || header === "GIF89a") return "gif";
+  }
+  if (buffer.length >= 12) {
+    const riff = Buffer.from(buffer.subarray(0, 4)).toString("ascii");
+    const webp = Buffer.from(buffer.subarray(8, 12)).toString("ascii");
+    if (riff === "RIFF" && webp === "WEBP") return "webp";
+  }
+  return null;
+}
+
+/** Validate and persist an uploaded scene image under its detected extension. */
+export function saveUploadedImage(buffer: Buffer): string {
+  if (buffer.byteLength === 0) {
+    throw new ImageUploadError("Berkas gambar kosong.");
+  }
+  if (buffer.byteLength > MAX_IMAGE_UPLOAD_BYTES) {
+    throw new ImageUploadError("Ukuran gambar maksimal 5 MB.");
+  }
+  const format = detectImageFormat(buffer);
+  if (!format) {
+    throw new ImageUploadError("Berkas harus berupa gambar JPG, PNG, WebP, atau GIF.");
+  }
+  const filename = `upload-${Date.now()}-${randomUUID()}.${format}`;
+  fs.writeFileSync(path.join(getImageDir(), filename), buffer);
+  return filename;
+}
+
+/** Delete a stored scene image file. Returns false when it does not exist. */
+export function deleteStoredImage(filename: string): boolean {
+  const filePath = resolveImagePath(filename);
+  try {
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) return false;
+    fs.rmSync(filePath, { force: true });
+    return !fs.existsSync(filePath);
+  } catch {
+    return false;
+  }
 }
 
 /**
