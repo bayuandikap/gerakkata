@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Scene, SceneImage, SceneImageSource, Storyboard } from "../storyboard/schema";
-import { getImagesDir, isValidImageFileName, resolveStoredImagePath, storedImageExists } from "./storage";
+import { getImagesDir, isValidImageFileName, resolveStoredImagePath, saveImage, storedImageExists } from "./storage";
 
 export const IMAGE_USER_AGENT = "GerakKata/0.1 (self-hosted video generator; free image search)";
 
@@ -35,8 +35,15 @@ export interface ResolveImageOptions {
 type FetchLike = typeof fetch;
 
 function timeoutSignal(ms: number, external?: AbortSignal): AbortSignal {
-  const timeout = AbortSignal.timeout(Math.max(100, ms));
-  return external ? AbortSignal.any([external, timeout]) : timeout;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.max(100, ms));
+  if (external) {
+    if (external.aborted) controller.abort();
+    else external.addEventListener("abort", () => controller.abort(), { once: true });
+  }
+  // Keep the timer referenced so it is not collected early in some runtimes.
+  void timer;
+  return controller.signal;
 }
 
 function isHttpUrl(value: unknown): value is string {
@@ -341,10 +348,12 @@ async function downloadCandidateImage(
   const fileName = `${crypto.createHash("sha256").update(candidate.imageUrl).digest("hex").slice(0, 24)}.${ext}`;
   const filePath = resolveStoredImagePath(fileName, imagesDir);
   if (!filePath) throw new Error("Invalid image file name");
-  fs.mkdirSync(/* turbopackIgnore: true */ imagesDir, { recursive: true });
-  if (!fs.existsSync(/* turbopackIgnore: true */ filePath)) {
-    fs.writeFileSync(/* turbopackIgnore: true */ filePath, bytes);
+  try {
+    fs.mkdirSync(/* turbopackIgnore: true */ imagesDir, { recursive: true });
+  } catch {
+    // Cloudflare Workers have no persistent filesystem; R2 is used instead.
   }
+  await saveImage(fileName, bytes, undefined, imagesDir);
 
   return compactImage({
     query: oneLine(query, 100) || "topic",

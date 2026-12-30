@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
-    const filename = saveUploadedImage(buffer);
+    const filename = await saveUploadedImage(buffer);
     return NextResponse.json({ filename, url: `/api/images/${filename}` });
   } catch (error) {
     if (error instanceof ImageUploadError) {

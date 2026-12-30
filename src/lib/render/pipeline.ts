@@ -153,7 +153,7 @@ export async function processRenderJob(jobId: string, adapter?: RenderDbAdapter)
       const segmentPath = path.join(workDir, `scene-${i}.mp4`);
       const sceneDir = path.join(workDir, `scene-${i}`);
       fs.mkdirSync(sceneDir, { recursive: true });
-      const imageSrc = copySceneImageToWorkingDir(storyboard.scenes[i].image, sceneDir);
+      const imageSrc = await copySceneImageToWorkingDir(storyboard.scenes[i].image, sceneDir);
       renderComposition({
         workingDir: sceneDir,
         html: renderStoryboardSceneHtml(storyboard.scenes[i], {

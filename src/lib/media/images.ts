@@ -1,6 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { saveImage } from "../images/storage";
 
 const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 const OPENVERSE_ENDPOINT = "https://api.openverse.org/v1/images/";
@@ -212,7 +213,7 @@ async function searchWikimedia(query: string): Promise<ImageCandidate[]> {
   return [];
 }
 
-async function downloadFirst(candidates: ImageCandidate[], destPath: string): Promise<boolean> {
+async function downloadFirst(candidates: ImageCandidate[]): Promise<Buffer | null> {
   for (const candidate of candidates) {
     try {
       const imageResponse = await fetch(candidate.url, {
@@ -221,13 +222,12 @@ async function downloadFirst(candidates: ImageCandidate[], destPath: string): Pr
       if (!imageResponse.ok) continue;
       const buffer = Buffer.from(await imageResponse.arrayBuffer());
       if (buffer.byteLength < 1024) continue;
-      fs.writeFileSync(destPath, buffer);
-      return true;
+      return buffer;
     } catch {
       continue;
     }
   }
-  return false;
+  return null;
 }
 
 /**
@@ -267,7 +267,11 @@ export function getImageDir(): string {
   const base =
     process.env.GERAKKATA_IMAGE_DIR ||
     path.join(process.env.HOME || process.cwd(), "storage", "images");
-  fs.mkdirSync(base, { recursive: true });
+  try {
+    fs.mkdirSync(base, { recursive: true });
+  } catch {
+    // Cloudflare Workers have no persistent filesystem; R2 is used instead.
+  }
   return base;
 }
 
@@ -326,7 +330,7 @@ export function detectImageFormat(buffer: Uint8Array): SupportedImageFormat | nu
 }
 
 /** Validate and persist an uploaded scene image under its detected extension. */
-export function saveUploadedImage(buffer: Buffer): string {
+export async function saveUploadedImage(buffer: Buffer): Promise<string> {
   if (buffer.byteLength === 0) {
     throw new ImageUploadError("Berkas gambar kosong.");
   }
@@ -337,8 +341,8 @@ export function saveUploadedImage(buffer: Buffer): string {
   if (!format) {
     throw new ImageUploadError("Berkas harus berupa gambar JPG, PNG, WebP, atau GIF.");
   }
-  const filename = `upload-${Date.now()}-${randomUUID()}.${format}`;
-  fs.writeFileSync(path.join(getImageDir(), filename), buffer);
+  const filename = `${randomBytes(12).toString("hex")}.${format}`;
+  await saveImage(filename, buffer);
   return filename;
 }
 
@@ -359,9 +363,16 @@ export function deleteStoredImage(filename: string): boolean {
  * Image first (free tier), then falls back to the free Pollinations route.
  * Returns true on success. Never throws.
  */
-export async function generateSceneImage(prompt: string, destPath: string): Promise<boolean> {
+async function saveGeneratedBuffer(buffer: Buffer): Promise<string> {
+  const format = detectImageFormat(buffer) ?? "jpg";
+  const filename = `${randomBytes(12).toString("hex")}.${format}`;
+  await saveImage(filename, buffer);
+  return filename;
+}
+
+export async function generateSceneImage(prompt: string): Promise<string | null> {
   const cleaned = prompt.trim().replace(/\s+/g, " ").slice(0, 300);
-  if (!cleaned) return false;
+  if (!cleaned) return null;
 
   // 1. Gemini 2.5 Flash Image (free tier, may be quota-limited).
   const apiKey = process.env.GEMINI_API_KEY;
@@ -384,8 +395,7 @@ export async function generateSceneImage(prompt: string, destPath: string): Prom
         if (part?.inlineData?.data) {
           const buffer = Buffer.from(part.inlineData.data, "base64");
           if (buffer.byteLength > 1024) {
-            fs.writeFileSync(destPath, buffer);
-            return true;
+            return await saveGeneratedBuffer(buffer);
           }
         }
       }
@@ -415,16 +425,15 @@ export async function generateSceneImage(prompt: string, destPath: string): Prom
         await sleep(1000 * (attempt + 1));
         continue;
       }
-      fs.writeFileSync(destPath, buffer);
-      return true;
+      return await saveGeneratedBuffer(buffer);
     } catch {
       await sleep(1000 * (attempt + 1));
     }
   }
-  return false;
+  return null;
 }
 
-export async function fetchRelatedImage(query: string, destPath: string): Promise<boolean> {
+export async function fetchRelatedImage(query: string): Promise<string | null> {
   const english = await translateQueryToEnglish(query);
 
   const openverseQueries: string[] = [];
@@ -435,7 +444,15 @@ export async function fetchRelatedImage(query: string, destPath: string): Promis
 
   for (const q of uniqueOpenverse) {
     const candidates = await searchOpenverse(q);
-    if (candidates.length > 0 && (await downloadFirst(candidates, destPath))) return true;
+    if (candidates.length > 0) {
+      const buffer = await downloadFirst(candidates);
+      if (buffer) {
+        const ext = detectImageFormat(buffer) ?? "jpg";
+        const filename = `${randomBytes(12).toString("hex")}.${ext}`;
+        await saveImage(filename, buffer);
+        return filename;
+      }
+    }
   }
 
   const wikimediaQueries: string[] = [];
@@ -445,8 +462,16 @@ export async function fetchRelatedImage(query: string, destPath: string): Promis
 
   for (const q of uniqueWikimedia) {
     const candidates = await searchWikimedia(q);
-    if (candidates.length > 0 && (await downloadFirst(candidates, destPath))) return true;
+    if (candidates.length > 0) {
+      const buffer = await downloadFirst(candidates);
+      if (buffer) {
+        const ext = detectImageFormat(buffer) ?? "jpg";
+        const filename = `${randomBytes(12).toString("hex")}.${ext}`;
+        await saveImage(filename, buffer);
+        return filename;
+      }
+    }
   }
 
-  return false;
+  return null;
 }

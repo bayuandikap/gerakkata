@@ -364,16 +364,16 @@ describe("image file storage helpers", () => {
     expect(imageFileNameFrom("not-object")).toBeNull();
   });
 
-  it("copies a stored image into a render working directory", () => {
+  it("copies a stored image into a render working directory", async () => {
     process.env.GERAKKATA_IMAGES_DIR = tempDir;
     expect(getImagesDir()).toBe(tempDir);
     const fileName = `${"b".repeat(24)}.png`;
     fs.writeFileSync(path.join(tempDir, fileName), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
     const renderDir = path.join(tempDir, "scene-0");
-    const src = copySceneImageToWorkingDir({ fileName }, renderDir, tempDir);
+    const src = await copySceneImageToWorkingDir({ fileName }, renderDir, tempDir);
     expect(src).toBe(`./${fileName}`);
     expect(fs.existsSync(path.join(renderDir, fileName))).toBe(true);
-    expect(copySceneImageToWorkingDir({ fileName: `${"c".repeat(24)}.jpg` }, renderDir, tempDir)).toBeUndefined();
+    expect(await copySceneImageToWorkingDir({ fileName: `${"c".repeat(24)}.jpg` }, renderDir, tempDir)).toBeUndefined();
   });
 });
 
