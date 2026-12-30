@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiError } from "../../../../lib/api/errors";
-import { prisma } from "../../../../lib/db";
+import { db } from "../../../../lib/db";
 import { removeUnreferencedImageFiles } from "../../../../lib/images/storage";
 
 export const runtime = "nodejs";
@@ -16,7 +16,7 @@ const DiscardImagesBodySchema = z
 export async function POST(request: Request) {
   try {
     const body = DiscardImagesBodySchema.parse(await request.json());
-    const removed = await removeUnreferencedImageFiles(body.fileNames, prisma);
+    const removed = await removeUnreferencedImageFiles(body.fileNames, db);
     return NextResponse.json({ removed });
   } catch (error) {
     return apiError(error, 400);

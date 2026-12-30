@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { PrismaClient } from "../../../generated/prisma/client";
+import { db } from "../db";
+import { scenes } from "../db/schema";
 
 export const IMAGE_FILE_PATTERN = /^[a-f0-9]{16,64}\.(jpg|jpeg|png|webp)$/;
 
@@ -62,14 +63,14 @@ function referencedImageNames(sceneImages: Array<{ image: unknown }>): Set<strin
  */
 export async function removeUnreferencedImageFiles(
   candidateFileNames: Array<string | null | undefined>,
-  db: PrismaClient,
+  dbInstance: any = db,
   imagesDir = getImagesDir(),
 ): Promise<string[]> {
   const candidates = Array.from(
     new Set(candidateFileNames.filter((name): name is string => isValidImageFileName(name))),
   );
   if (candidates.length === 0) return [];
-  const remaining = await db.scene.findMany({ select: { image: true } });
+  const remaining = await dbInstance.query.scenes.findMany({ columns: { image: true } });
   const referenced = referencedImageNames(remaining);
   const removed: string[] = [];
   for (const fileName of candidates) {

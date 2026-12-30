@@ -20,6 +20,8 @@ import type { TTSProviderName } from "../tts";
 import { synthesizeSceneSpeech } from "../tts";
 
 import { storyboardFromDb } from "../storyboard/project";
+import { enrichScenesWithImages } from "../images/resolve";
+import { copySceneImageToWorkingDir } from "../images/storage";
 import { createDrizzleAdapter, type RenderDbAdapter } from "./db-adapter";
 
 const ROOT = process.cwd();
@@ -56,7 +58,7 @@ export async function processRenderJob(jobId: string, adapter?: RenderDbAdapter)
   };
 
   try {
-    const storyboard = storyboardFromDb(project, project.scenes);
+    let storyboard = storyboardFromDb(project, project.scenes);
     const quality = normalizeRenderQuality(job.quality);
     const aspectRatio = job.aspectRatio === "16:9" ? "16:9" : "9:16";
     const { width, height } = getResolution(aspectRatio, quality);
@@ -70,6 +72,21 @@ export async function processRenderJob(jobId: string, adapter?: RenderDbAdapter)
     fs.mkdirSync(workDir, { recursive: true });
 
     const provider = (process.env.TTS_PROVIDER ?? "auto") as TTSProviderName;
+    await log("tts", 4, "Menyiapkan gambar topik untuk tiap scene...");
+    const enrichedScenes = await enrichScenesWithImages(storyboard.scenes, storyboard.title, {
+      concurrency: 2,
+      searchTimeoutMs: 4_000,
+      downloadTimeoutMs: 6_000,
+    });
+    storyboard = { ...storyboard, scenes: enrichedScenes };
+    for (let i = 0; i < enrichedScenes.length; i++) {
+      const dbScene = project.scenes.find((item: any) => item.order === i);
+      const image = enrichedScenes[i].image;
+      if (dbScene && image && JSON.stringify(dbScene.image ?? null) !== JSON.stringify(image)) {
+        await db.updateScene(dbScene.id, { image });
+      }
+    }
+    await db.assertRunning(jobId);
     await log(
       "tts",
       8,
@@ -149,19 +166,11 @@ export async function processRenderJob(jobId: string, adapter?: RenderDbAdapter)
       await db.assertRunning(jobId);
       const timing = timeline.scenes[i];
       const segmentPath = path.join(workDir, `scene-${i}.mp4`);
-      const sceneWorkDir = path.join(workDir, `scene-${i}`);
-      fs.mkdirSync(sceneWorkDir, { recursive: true });
-      const sceneImageDest = path.join(sceneWorkDir, "scene-image.jpg");
-      const uploadedImage = (storyboard.scenes[i] as { image?: string }).image;
-      let hasImage = false;
-      if (uploadedImage) {
-        const uploadedPath = resolveImagePath(uploadedImage);
-        if (fs.existsSync(uploadedPath)) {
-          fs.copyFileSync(uploadedPath, sceneImageDest);
-          hasImage = true;
-        }
-      }
-      if (!hasImage) {
+      const sceneDir = path.join(workDir, `scene-${i}`);
+      fs.mkdirSync(sceneDir, { recursive: true });
+      const imageSrc = copySceneImageToWorkingDir(storyboard.scenes[i].image, sceneDir);
+      if (!imageSrc) {
+        const sceneImageDest = path.join(sceneDir, "scene-image.jpg");
         const imageQuery = [
           storyboard.title,
           (storyboard.scenes[i].onScreenText as { headline?: string })?.headline,
@@ -169,16 +178,16 @@ export async function processRenderJob(jobId: string, adapter?: RenderDbAdapter)
         ]
           .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
           .join(" ");
-        hasImage = await fetchRelatedImage(imageQuery, sceneImageDest);
+        const hasImage = await fetchRelatedImage(imageQuery, sceneImageDest);
         if (!hasImage) writeFallbackImage(sceneImageDest);
       }
       renderComposition({
-        workingDir: sceneWorkDir,
+        workingDir: sceneDir,
         html: renderStoryboardSceneHtml(storyboard.scenes[i], {
           width,
           height,
           durationSec: (timing.durationMs + 60) / 1000,
-          imageSrc: "scene-image.jpg",
+          imageSrc: imageSrc ?? "scene-image.jpg",
         }),
         outputPath: segmentPath,
         width,

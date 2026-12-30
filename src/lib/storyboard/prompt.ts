@@ -27,7 +27,16 @@ const TEMPLATE_CATALOG = `Template catalog (exact fields):
 4. comparison: onScreenText { headline, leftLabel, rightLabel, leftPoints: 1..3, rightPoints: 1..3 }, visualParams { theme }
 5. timeline: onScreenText { headline, steps: 2..5 strings (max 60 each) }, visualParams { theme }
 6. quote: onScreenText { quote (max 160), author? (max 60) }, visualParams { theme }
-7. outro: onScreenText { headline, cta (max 80) }, visualParams { theme }`;
+7. outro: onScreenText { headline, cta (max 80) }, visualParams { theme }
+
+Every scene also has image { query (2-6 English keywords, max 100) }.`;
+
+const IMAGE_QUERY_RULES = `Image query rules:
+- Every scene MUST include "image": { "query": "..." }.
+- Write image.query as 2-6 concrete English keywords describing a real photograph or illustration of that scene's specific topic (for example "coffee beans brewing", "air conditioner remote", "electricity meter").
+- Vary image.query across scenes so adjacent scenes do not reuse the same visual.
+- Avoid abstract words, text, typography, logos, brand names, and famous people; prefer objects, places, actions, and everyday situations that a free stock/encyclopedia image search can find.
+- image.query is always English even when the narration and on-screen text are Indonesian.`;
 
 const NATURAL_LANGUAGE_RULES = `Natural spoken-language rules:
 - Write narration the way people actually talk, so a TTS voice reads it smoothly. For "id", use everyday Bahasa Indonesia (not translated-sounding or bureaucratic prose); for "en", use natural conversational English.
@@ -60,10 +69,12 @@ Rules:
 - version is always "1".
 - Top-level "language" must be exactly "id" for Bahasa Indonesia or "en" for English, matching the requested language. Never use language names or other codes.
 - Top-level "aspectRatio" and "style" must match the requested values.
-- Every scene object uses the key "id" (never "sceneId"), sequential: "scene-1", "scene-2", ...
-- Every scene has narration (8..700 chars, spoken aloud), templateId, onScreenText, visualParams, sfxCue.
+- Scene ids are sequential: "scene-1", "scene-2", ...
+- Every scene has narration (8..700 chars, spoken aloud), templateId, onScreenText, visualParams, sfxCue, image { query }.
 - sfxCue must be one of: "none", "pop", "whoosh", "ding", "impact", "transition".
 - visualParams.theme must equal the requested style for every scene.
+
+${IMAGE_QUERY_RULES}
 - Keep on-screen text short and legible for vertical 9:16 social video (TikTok/Reels safe area).
 - narration should be natural spoken language with the word count given in the request so the total runtime matches the target duration. Do NOT include the exact duration in JSON.
 - First scene should be title-hook; last scene should be outro. Vary the middle templates.
@@ -90,11 +101,13 @@ ${TEMPLATE_CATALOG}
 
 Rules:
 - Keep the requested templateId unchanged.
-- Output shape: { "templateId": "...", "narration": "...", "onScreenText": { ...fields for that template... }, "visualParams": { "theme": "...", "layout"?: ... }, "sfxCue": "..." }.
+- Output shape: { "templateId": "...", "narration": "...", "onScreenText": { ...fields for that template... }, "visualParams": { "theme": "...", "layout"?: ... }, "sfxCue": "...", "image": { "query": "..." } }.
 - narration must be 8..700 chars, spoken aloud, and match the requested tone and rough word budget for one scene.
 - sfxCue must be one of: "none", "pop", "whoosh", "ding", "impact", "transition".
 - visualParams.theme must equal the requested style; title-hook may include layout "center" or "left".
 - onScreenText must use ONLY the exact keys allowed for the requested template.
+
+${IMAGE_QUERY_RULES}
 
 ${NATURAL_LANGUAGE_RULES}`;
 
@@ -171,6 +184,7 @@ export interface SceneRegenerateRequest {
   onScreenText: unknown;
   visualParams: unknown;
   sfxCue: SfxCue;
+  image?: unknown;
 }
 
 export function sceneWordBudget(request: Pick<SceneRegenerateRequest, "durationSec" | "sceneCount">): {
@@ -204,7 +218,9 @@ export function buildSceneRegeneratePrompt(request: SceneRegenerateRequest, feed
       onScreenText: request.onScreenText,
       visualParams: request.visualParams,
       sfxCue: request.sfxCue,
+      image: request.image,
     })}`,
+    `Wajib sertakan field "image": { "query": "..." } berisi 2-6 kata kunci bahasa Inggris yang konkret tentang topik visual scene ini (bukan teks di layar).`,
     `Keluarkan hanya satu objek JSON scene yang valid tanpa teks lain.`,
   ].join("\n");
   return feedback ? `${base}\n\nPerbaikan wajib dari validasi sebelumnya:\n${feedback}\n\nKeluarkan ulang objek JSON scene yang sudah benar.` : base;

@@ -6,7 +6,7 @@ export interface RenderDbAdapter {
   getJob(jobId: string): Promise<any>;
   getProject(projectId: string): Promise<any>;
   getScenes(projectId: string): Promise<any[]>;
-  updateScene(sceneId: string, data: { durationMs?: number; audioPath?: string; wordTimings?: any }): Promise<void>;
+  updateScene(sceneId: string, data: { durationMs?: number; audioPath?: string; wordTimings?: any; image?: any }): Promise<void>;
   updateProgress(jobId: string, stage: string, progress: number, logs?: { lines: string[] }): Promise<{ count: number }>;
   assertRunning(jobId: string): Promise<void>;
   complete(jobId: string, outputPath: string): Promise<void>;
@@ -70,12 +70,12 @@ export function createDrizzleAdapter(): RenderDbAdapter {
       return db.query.scenes.findMany({ where: eq(scenes.projectId, projectId), orderBy: asc(scenes.order) });
     },
     async updateScene(sceneId, data) {
-      await db.update(scenes).set({
-        durationMs: data.durationMs,
-        audioPath: data.audioPath,
-        wordTimings: typeof data.wordTimings === "string" ? data.wordTimings : JSON.stringify(data.wordTimings),
-        updatedAt: new Date().toISOString(),
-      }).where(eq(scenes.id, sceneId));
+      const updateData: any = { updatedAt: new Date().toISOString() };
+      if (data.durationMs !== undefined) updateData.durationMs = data.durationMs;
+      if (data.audioPath !== undefined) updateData.audioPath = data.audioPath;
+      if (data.wordTimings !== undefined) updateData.wordTimings = typeof data.wordTimings === "string" ? data.wordTimings : JSON.stringify(data.wordTimings);
+      if (data.image !== undefined) updateData.image = typeof data.image === "string" ? data.image : JSON.stringify(data.image);
+      await db.update(scenes).set(updateData).where(eq(scenes.id, sceneId));
     },
     async updateProgress(jobId, stage, progress, logs) {
       const data: any = { stage, progress: Math.min(100, Math.max(0, Math.round(progress))), updatedAt: new Date().toISOString() };

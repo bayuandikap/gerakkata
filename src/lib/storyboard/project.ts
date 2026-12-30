@@ -96,7 +96,7 @@ export interface DbScene {
   templateId: string;
   visualParams: unknown;
   sfxCue: string;
-  image: string | null;
+  image?: unknown;
   durationMs: number | null;
   audioPath: string | null;
   wordTimings: unknown;
@@ -118,7 +118,7 @@ export function storyboardFromDb(project: DbProject, scenes: DbScene[]): Storybo
         onScreenText: scene.onScreenText,
         visualParams: scene.visualParams,
         sfxCue: scene.sfxCue,
-        image: scene.image ?? undefined,
+        ...(scene.image ? { image: scene.image } : {}),
       })),
   });
 }
@@ -166,7 +166,7 @@ export async function createProjectFromStoryboard(
       onScreenText: JSON.stringify(scene.onScreenText),
       visualParams: JSON.stringify({ ...scene.visualParams, theme: input.style }),
       sfxCue: scene.sfxCue,
-      image: scene.image ?? null,
+      ...(scene.image ? { image: scene.image as object } : {}),
       createdAt: now,
       updatedAt: now,
     });
@@ -233,7 +233,7 @@ export async function duplicateProject(projectId: string) {
       onScreenText: typeof scene.onScreenText === "string" ? scene.onScreenText : JSON.stringify(scene.onScreenText),
       visualParams: typeof scene.visualParams === "string" ? scene.visualParams : JSON.stringify(scene.visualParams),
       sfxCue: scene.sfxCue,
-      image: scene.image ?? null,
+      ...(scene.image ? { image: scene.image as object } : {}),
       createdAt: now,
       updatedAt: now,
     });
@@ -294,7 +294,7 @@ export async function updateProjectStoryboard(
       onScreenText: JSON.stringify(scene.onScreenText),
       visualParams: JSON.stringify({ ...scene.visualParams, theme: nextStyle }),
       sfxCue: scene.sfxCue,
-      image: scene.image ?? null,
+      ...(scene.image ? { image: scene.image as object } : {}),
       createdAt: now,
       updatedAt: now,
     });

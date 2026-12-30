@@ -132,7 +132,7 @@ export async function importStoryboardTransfer(transfer: StoryboardTransfer) {
       onScreenText: JSON.stringify(scene.onScreenText),
       visualParams: JSON.stringify(scene.visualParams),
       sfxCue: scene.sfxCue,
-      image: scene.image ?? null,
+      ...(scene.image ? { image: scene.image as object } : {}),
       createdAt: now,
       updatedAt: now,
     });

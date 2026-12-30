@@ -1,4 +1,5 @@
 import type { ProjectDto } from "../api/types";
+import type { SceneImage } from "./schema";
 import { DEFAULT_MUSIC_VOLUME, DEFAULT_SFX_VOLUME } from "../media/audio-settings";
 import { DEFAULT_TONE } from "./tone";
 import {
@@ -15,7 +16,7 @@ export interface EditableScene {
   onScreenText: Record<string, unknown>;
   visualParams: Record<string, unknown>;
   sfxCue: string;
-  image?: string;
+  image?: SceneImage;
 }
 
 export type SceneField =
@@ -96,7 +97,7 @@ export function toEditableScenes(project: ProjectDto): EditableScene[] {
     onScreenText: cloneRecord(scene.onScreenText as Record<string, unknown>),
     visualParams: normalizeVisualParams(scene.templateId, scene.visualParams, project.style),
     sfxCue: scene.sfxCue,
-    image: scene.image ?? undefined,
+    ...(scene.image ? { image: { ...scene.image } } : {}),
   }));
 }
 
@@ -128,7 +129,7 @@ export function duplicateEditableScene(scene: EditableScene): EditableScene {
     key: `copy-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     onScreenText: cloneRecord(scene.onScreenText),
     visualParams: cloneRecord(scene.visualParams),
-    image: scene.image,
+    ...(scene.image ? { image: { ...scene.image } } : {}),
   };
 }
 
@@ -144,6 +145,7 @@ export function switchSceneTemplate(scene: EditableScene, templateId: string, th
     templateId,
     onScreenText: nextText,
     visualParams: normalizeVisualParams(templateId, scene.visualParams, theme),
+    ...(scene.image ? { image: { ...scene.image } } : {}),
   };
 }
 
@@ -157,6 +159,11 @@ export function validateEditable(projectTitle: string, scenes: EditableScene[]):
     const narration = scene.narration.trim();
     if (narration.length < 8) return `${label}: narasi minimal 8 karakter.`;
     if (narration.length > 700) return `${label}: narasi maksimal 700 karakter.`;
+    if (scene.image) {
+      const query = scene.image.query.trim();
+      if (!query) return `${label}: kata kunci gambar wajib diisi.`;
+      if (query.length > 100) return `${label}: kata kunci gambar maksimal 100 karakter.`;
+    }
     for (const field of TEMPLATE_FIELDS[scene.templateId] ?? []) {
       if (field.kind === "text") {
         const value = textValue(scene.onScreenText, field.key).trim();
@@ -183,7 +190,7 @@ export interface StoryboardScenePayload {
   onScreenText: Record<string, unknown>;
   visualParams: Record<string, unknown>;
   sfxCue: string;
-  image?: string;
+  image?: SceneImage;
 }
 
 /** Build the PUT /api/projects/:id scene payload from the editor draft. */
@@ -195,7 +202,7 @@ export function buildScenePayload(editable: EditableScene[], theme: string): Sto
     onScreenText: scene.onScreenText,
     visualParams: normalizeVisualParams(scene.templateId, scene.visualParams, theme),
     sfxCue: scene.sfxCue,
-    image: scene.image ?? undefined,
+    ...(scene.image ? { image: { ...scene.image } } : {}),
   }));
 }
 
@@ -249,7 +256,7 @@ export function projectSignature(project: ProjectDto): string {
       onScreenText: scene.onScreenText,
       visualParams: normalizeVisualParams(scene.templateId, scene.visualParams, project.style),
       sfxCue: scene.sfxCue,
-      image: scene.image ?? undefined,
+      ...(scene.image ? { image: scene.image } : {}),
     })),
   });
 }

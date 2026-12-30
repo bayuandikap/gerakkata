@@ -67,7 +67,7 @@ export function serializeProject(project: {
     templateId: string;
     visualParams: unknown;
     sfxCue: string;
-    image: string | null;
+    image: unknown;
     durationMs: number | null;
     wordTimings: unknown;
   }>;
@@ -104,7 +104,7 @@ export function serializeProject(project: {
         templateId: scene.templateId,
         visualParams: scene.visualParams,
         sfxCue: scene.sfxCue,
-        image: scene.image ?? undefined,
+        image: scene.image ?? null,
         durationMs: scene.durationMs,
         wordTimings: scene.wordTimings,
       })),

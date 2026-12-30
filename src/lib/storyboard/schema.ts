@@ -7,6 +7,38 @@ export type { Tone };
 
 export const SfxCueSchema = z.enum(["none", "pop", "whoosh", "ding", "impact", "transition"]);
 
+export const SCENE_IMAGE_SOURCES = ["openverse", "wikimedia"] as const;
+export const SceneImageSourceSchema = z.enum(SCENE_IMAGE_SOURCES);
+
+const HttpUrlSchema = z
+  .string()
+  .trim()
+  .max(2000)
+  .refine((value) => /^https?:\/\//i.test(value), "URL must start with http:// or https://");
+
+/**
+ * Topic image metadata attached to a scene. The LLM may only choose the search
+ * query; local file fields are filled server-side after fetching a free,
+ * license-compatible image. fileName is a fixed hash-like name (never a path).
+ */
+export const SceneImageSchema = z
+  .object({
+    query: z.string().trim().min(1, "Image query is required").max(100),
+    alt: z.string().trim().max(160).optional(),
+    fileName: z
+      .string()
+      .regex(/^[a-f0-9]{16,64}\.(jpg|jpeg|png|webp)$/, "Invalid image file name")
+      .optional(),
+    source: SceneImageSourceSchema.optional(),
+    sourceUrl: HttpUrlSchema.optional(),
+    author: z.string().trim().max(160).optional(),
+    license: z.string().trim().max(80).optional(),
+  })
+  .strict();
+
+export type SceneImageSource = z.infer<typeof SceneImageSourceSchema>;
+export type SceneImage = z.infer<typeof SceneImageSchema>;
+
 /**
  * Style ids are data-driven (see src/lib/styles/data/*.json). Any unknown or
  * missing style value falls back to "clean" so old JSON keeps working.
@@ -58,8 +90,7 @@ const BaseScene = {
   id: z.string().regex(/^scene-\d+$/, "Scene id must look like scene-1"),
   narration: z.string().trim().min(8, "Narration is too short").max(700),
   sfxCue: SfxCueSchema.default("none"),
-  // Optional uploaded image filename served by /api/images/[filename].
-  image: z.string().trim().max(120).optional(),
+  image: SceneImageSchema.optional(),
 };
 
 export const TitleHookSceneSchema = z
